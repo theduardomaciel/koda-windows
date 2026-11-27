@@ -848,11 +848,20 @@ internal sealed class LyricsPanel : IDisposable
     public void ResumeFollowing()
     {
         UserScrolled = false;
+        var index = Lyrics.IndexOf(_position, _lyricLines) ?? 0;
+        // During an intro there is no sung line yet, so following may have no current
+        // row to aim at (a cold start in the break never set one). The line about to
+        // be sung is the one to bring back into view.
+        if (_current is null && _rows.Count > 0)
+        {
+            _current = index < _rows.Count ? _rows[index] : _rows[0];
+        }
+
         if (_current is not null)
         {
             // The listener may have scrolled far from the active line while the rich
             // window stayed behind; materialize the lines around the song again.
-            EnsureRichWindow(Lyrics.IndexOf(_position, _lyricLines) ?? 0);
+            EnsureRichWindow(index);
             GlideTo(_current);
         }
     }
@@ -3643,14 +3652,15 @@ internal sealed class LyricsPanel : IDisposable
         {
             // Before the first line (the intro): still paint, so its dots fill.
             // A seek into the intro should bring the upcoming line into view now,
-            // not wait for its first word to start several seconds later.
-            if (_current is not null
-                && _rows.Count > 0
-                && !ReferenceEquals(_current, _rows[0])
-                && !_userScrolled)
+            // not wait for its first word to start several seconds later. This is
+            // also the cold start in an intro, where there is no current row yet.
+            if (_rows.Count > 0 && !ReferenceEquals(_current, _rows[0]))
             {
                 _current = _rows[0];
-                GlideTo(_current);
+                if (!_userScrolled)
+                {
+                    GlideTo(_current);
+                }
             }
 
             // Warm the first window while the intro plays, so the first line's glow is
