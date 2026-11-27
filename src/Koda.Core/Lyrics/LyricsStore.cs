@@ -118,31 +118,44 @@ public sealed class LyricsStore
             return null;
         }
 
+        Lyrics lyrics;
         if (saved.Plain is { Length: > 0 } plain)
         {
-            return Lyrics.Unsynced(plain).WithCredits(Credits(saved.Credits));
+            lyrics = Lyrics.Unsynced(plain).WithCredits(Credits(saved.Credits));
+        }
+        else
+        {
+            if (saved.Lines is not { Length: > 0 } stored)
+            {
+                Delete(file);
+                return null;
+            }
+
+            var lines = new List<LyricLine>(stored.Length);
+            foreach (var line in stored)
+            {
+                lines.Add(new LyricLine(
+                    line.Id,
+                    line.Time,
+                    line.Text ?? string.Empty,
+                    Words(line.Words),
+                    Words(line.Background),
+                    line.End,
+                    line.Voice));
+            }
+
+            lyrics = Lyrics.Synced(lines).WithCredits(Credits(saved.Credits));
         }
 
-        if (saved.Lines is not { Length: > 0 } stored)
+        // A file kept before the "no lyrics" notice was recognised is not an answer:
+        // drop it, so the song is asked again and the notice does not return.
+        if (lyrics.IsPlaceholder)
         {
             Delete(file);
             return null;
         }
 
-        var lines = new List<LyricLine>(stored.Length);
-        foreach (var line in stored)
-        {
-            lines.Add(new LyricLine(
-                line.Id,
-                line.Time,
-                line.Text ?? string.Empty,
-                Words(line.Words),
-                Words(line.Background),
-                line.End,
-                line.Voice));
-        }
-
-        return Lyrics.Synced(lines).WithCredits(Credits(saved.Credits));
+        return lyrics;
     }
 
     /// <summary>Keeps a song's lyrics, replacing an older answer for the same song.</summary>

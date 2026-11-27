@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Koda.Core;
 
@@ -128,8 +129,12 @@ public sealed class LyricsClient : IDisposable
             if (_store is not null
                 && await _store.ReadAsync(song.Id, wanted).ConfigureAwait(false) is { } kept)
             {
-                Remember(key, kept);
-                return kept;
+                // A file kept before the heading was trimmed is cleaned here too.
+                if (WithoutLeadingCredits(kept, song) is { } cleaned)
+                {
+                    Remember(key, cleaned);
+                    return cleaned;
+                }
             }
 
             var found = await Best(song, wanted, CancellationToken.None).ConfigureAwait(false);
@@ -312,7 +317,164 @@ public sealed class LyricsClient : IDisposable
             _ => null,
         };
 
-        return (rank, lyrics);
+        // Some providers put the song's name and the people who made it at the top of the
+        // words ("Song Title - Artist", "Lyrics by: …"). They are not sung: they come off
+        // the top, and the people stay as credits at the end with the words.
+        lyrics = lyrics is null ? null : WithoutLeadingCredits(lyrics, song);
+
+        // Providers that answer an instrumental with a notice ("此歌曲为没有填词的纯音乐，
+        // 请您欣赏") have no lyrics to show: the notice counts as an empty answer, so a
+        // coarser answer from another source can still win, and the panel says there are none.
+        return (rank, lyrics is { IsPlaceholder: true } ? null : lyrics);
+    }
+
+    /// <summary>How many lines at the top may be the provider's heading; a heading is
+    /// never this long, and a song's first words rarely look like one.</summary>
+    private const int MaxHeadingLines = 12;
+
+    private static readonly Regex CreditLine = new(
+        @"^(?:(?<role>lyrics?|words|written|music|composed?|composer|produced?|producer|arranged?|arranger|performed?|performer|vocal(?:s|ist)?|lyricist)\s+(?<by>by)\b\s*[:：]?\s*(?<name>.+)" +
+        @"|(?<role>lyrics?|words|lyricist|composer|producer|arranger|performer|vocals?)\s*[:：]\s*(?<name>.+)" +
+        @"|(?<role>作词|作曲|编曲|制作人|监制|混音|母带|录音|和声|演唱|原唱|词|曲)\s*[:：]\s*(?<name>.+))$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>Takes the heading off the top of lyrics: the song's own name and its
+    /// credits, which some providers send as the first lines with timestamps of their own.
+    /// The credits are kept, so the panel can show them at the end with the words.
+    /// Null when nothing but the heading was there.</summary>
+    internal static Lyrics? WithoutLeadingCredits(Lyrics lyrics, Song song)
+    {
+        var title = NormalizeWords(song.Title);
+        var plainTitle = NormalizeWords(NormalizeTitle(song.Title));
+        var artist = NormalizeWords(song.ArtistLine);
+        var lead = NormalizeWords(song.Artists.FirstOrDefault()?.Name ?? "");
+        var credits = new List<LyricsCredit>();
+
+        if (lyrics.Plain is { } plain)
+        {
+            var lines = plain.Split(['\r', '\n']);
+            var start = HeadingEnd(lines, title, plainTitle, artist, lead, credits);
+            if (lines.Skip(start).All(line => line.Trim().Length == 0))
+            {
+                return null;
+            }
+
+            return Lyrics.Unsynced(string.Join('\n', lines.Skip(start)))
+                .WithCredits([.. lyrics.Credits, .. credits]);
+        }
+
+        var kept = HeadingEnd(lyrics.Lines.Select(line => line.Text).ToList(),
+            title, plainTitle, artist, lead, credits);
+        if (kept >= lyrics.Lines.Count)
+        {
+            return null;
+        }
+
+        var numbered = lyrics.Lines
+            .Skip(kept)
+            .Select((line, index) => line with { Id = index })
+            .ToList();
+        return Lyrics.Synced(numbered).WithCredits([.. lyrics.Credits, .. credits]);
+    }
+
+    /// <summary>Where the heading ends in <paramref name="lines"/>: the first line that is
+    /// neither the song's name nor a credit.</summary>
+    private static int HeadingEnd(
+        IReadOnlyList<string> lines,
+        string title,
+        string plainTitle,
+        string artist,
+        string lead,
+        List<LyricsCredit> credits)
+    {
+        var index = 0;
+        for (; index < lines.Count && index < MaxHeadingLines; index++)
+        {
+            var text = lines[index].Trim();
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            if (IsTitleLine(text, title, plainTitle, artist, lead))
+            {
+                continue;
+            }
+
+            if (CreditLine.Match(text) is { Success: true } match)
+            {
+                var name = match.Groups["name"].Value.Trim();
+                if (name.Length > 0)
+                {
+                    credits.Add(new LyricsCredit(CreditRole(match), name,
+                        Url: null));
+                    continue;
+                }
+            }
+
+            break;
+        }
+
+        return index;
+    }
+
+    /// <summary>"Song Title - Artist", "Artist - Song Title", or the title alone when the
+    /// provider had no artist to put beside it.</summary>
+    private static bool IsTitleLine(string text, string title, string plainTitle, string artist, string lead)
+    {
+        var line = NormalizeWords(text);
+        if (line.Length == 0 || title.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var name in new[] { title, plainTitle }.Distinct())
+        {
+            if (artist.Length > 0 &&
+                (line == $"{name} {artist}" || line == $"{artist} {name}"))
+            {
+                return true;
+            }
+
+            if (lead.Length > 0 && lead != artist &&
+                (line == $"{name} {lead}" || line == $"{lead} {name}"))
+            {
+                return true;
+            }
+
+            if (artist.Length == 0 && line == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The credit's role as the panel should say it ("Lyrics by", not "LYRICS BY:").</summary>
+    private static string CreditRole(Match match)
+    {
+        var role = match.Groups["role"].Value;
+        var by = match.Groups["by"].Success;
+        if (role.Any(character => character > 0x7F))
+        {
+            return role;
+        }
+
+        var words = role.ToLowerInvariant() switch
+        {
+            "lyric" or "lyrics" or "lyricist" => "Lyrics",
+            "word" or "words" => "Words",
+            "written" => "Written",
+            "music" => "Music",
+            "compose" or "composed" or "composer" => "Composed",
+            "produce" or "produced" or "producer" => "Produced",
+            "arrange" or "arranged" or "arranger" => "Arranged",
+            "perform" or "performed" or "performer" => "Performed",
+            "vocal" or "vocals" or "vocalist" => "Vocals",
+            _ => role,
+        };
+        return by ? words + " by" : words;
     }
 
     // MARK: YouLyPlus

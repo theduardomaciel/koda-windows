@@ -74,6 +74,25 @@ public sealed class Lyrics
         return this;
     }
 
+    /// <summary>Some providers answer an instrumental with a notice instead of nothing
+    /// ("此歌曲为没有填词的纯音乐，请您欣赏"): that is an empty answer, not a lyric.</summary>
+    public bool IsPlaceholder
+    {
+        get
+        {
+            if (Plain is { } plain)
+            {
+                return LyricsFormats.IsPlaceholderText(plain);
+            }
+
+            var texts = Lines
+                .Select(line => line.Text)
+                .Where(text => !string.IsNullOrWhiteSpace(text))
+                .ToList();
+            return texts.Count > 0 && texts.All(LyricsFormats.IsPlaceholderLine);
+        }
+    }
+
     /// <summary>Word timing beats line timing beats none.</summary>
     public int Quality => Plain is not null ? 0 : Lines.Any(l => l.IsWordTimed) ? 2 : 1;
 

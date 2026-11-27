@@ -4,6 +4,12 @@ What changed in each release of Koda for Windows, newest first.
 
 ## Unreleased
 
+- **No lyrics, said plainly.** An instrumental no longer shows the Chinese notice some
+  providers send ("此歌曲为没有填词的纯音乐，请您欣赏"); it shows that the song has no
+  lyrics, and a notice kept from before is dropped.
+- **Headings out of the words.** Some providers put the song's name and the people who
+  made it above the first line; those lines come off the top, and the credits move to
+  the end beside the provider's own.
 - **Scroll the volume.** The mouse wheel over any volume slider changes the volume, one
   notch at a time, without also scrolling the page underneath.
 - **A quieter sidebar in Now Playing.** Settings → Appearance can fold the sidebar to its

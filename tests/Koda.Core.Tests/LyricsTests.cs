@@ -189,6 +189,82 @@ public class LyricsTests
         Assert.Equal("One\nTwo", plain!.Plain);
     }
 
+    [Theory]
+    [InlineData("此歌曲为没有填词的纯音乐,请您欣赏")]
+    [InlineData("此歌曲为没有填词的纯音乐，请您欣赏")]
+    [InlineData("纯音乐，请欣赏")]
+    [InlineData("暂无歌词")]
+    public void ANoLyricsNoticeIsNotLyrics(string notice)
+    {
+        Assert.True(Lyrics.Unsynced(notice).IsPlaceholder);
+        Assert.True(Lyrics.Synced(Lyrics.ParseLrc("[00:00.00]" + notice)).IsPlaceholder);
+    }
+
+    [Fact]
+    public void RealLyricsAreNotMistakenForANotice()
+    {
+        Assert.False(Lyrics.Unsynced("One\nTwo").IsPlaceholder);
+        Assert.False(Lyrics.Synced(Lyrics.ParseLrc(
+            "[00:01.00]One\n[00:02.00]此歌曲为没有填词的纯音乐，请您欣赏")).IsPlaceholder);
+    }
+
+    [Fact]
+    public void TheHeadingOfSyncedLyricsBecomesCreditsAtTheEnd()
+    {
+        var song = new Song("id", "Song Title", "Artist Name", [], null, null, null, false, null);
+        var lyrics = Lyrics.Synced(Lyrics.ParseLrc("""
+            [00:00.00]Song Title - Artist Name
+            [00:00.50]Lyrics by: Jane Doe
+            [00:05.00]The first real line
+            [00:09.00]And the second
+            """)).WithCredits([new LyricsCredit("Lyrics from", "Someone", null)]);
+
+        var cleaned = LyricsClient.WithoutLeadingCredits(lyrics, song);
+
+        Assert.NotNull(cleaned);
+        Assert.Equal(["The first real line", "And the second"], cleaned!.Lines.Select(l => l.Text));
+        Assert.Equal([0, 1], cleaned.Lines.Select(l => l.Id));
+        Assert.Equal(["Someone", "Jane Doe"], cleaned.Credits.Select(c => c.Name));
+        Assert.Equal("Lyrics by", cleaned.Credits[^1].Role);
+    }
+
+    [Fact]
+    public void TheHeadingOfPlainLyricsComesOffToo()
+    {
+        var song = new Song("id", "Song Title", "Artist Name", [], null, null, null, false, null);
+
+        var cleaned = LyricsClient.WithoutLeadingCredits(
+            Lyrics.Unsynced("Song Title - Artist Name\nLyrics by: Jane Doe\nOne\nTwo"), song);
+
+        Assert.Equal("One\nTwo", cleaned!.Plain);
+        Assert.Equal("Jane Doe", cleaned.Credits[^1].Name);
+    }
+
+    [Fact]
+    public void ChineseCreditsStayAtTheEnd()
+    {
+        var song = new Song("id", "Song Title", "Artist Name", [], null, null, null, false, null);
+
+        var cleaned = LyricsClient.WithoutLeadingCredits(
+            Lyrics.Unsynced("作词 : 张三\n作曲：李四\n第一句"), song);
+
+        Assert.Equal("第一句", cleaned!.Plain);
+        Assert.Equal(["作词 张三", "作曲 李四"],
+            cleaned.Credits.Select(credit => $"{credit.Role} {credit.Name}"));
+    }
+
+    [Fact]
+    public void AFirstLineThatOnlyLooksLikeAHeadingStays()
+    {
+        var song = new Song("id", "Song Title", "Artist Name", [], null, null, null, false, null);
+
+        var cleaned = LyricsClient.WithoutLeadingCredits(
+            Lyrics.Unsynced("Song Title stays in the song\nOne"), song);
+
+        Assert.Equal("Song Title stays in the song\nOne", cleaned!.Plain);
+        Assert.Empty(cleaned.Credits);
+    }
+
     [Fact]
     public void TheSyncLevelTellsSyllablesFromWordsAndLines()
     {

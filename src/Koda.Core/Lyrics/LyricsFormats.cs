@@ -266,6 +266,42 @@ public static class LyricsFormats
         return words;
     }
 
+    /// <summary>Whether plain text holds only the notice a provider sends instead of
+    /// "this song has no lyrics", one such notice per line.</summary>
+    internal static bool IsPlaceholderText(string text)
+    {
+        var lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return lines.Length > 0 && lines.All(IsPlaceholderLine);
+    }
+
+    /// <summary>Chinese lyrics services answer an instrumental with a sentence such as
+    /// "此歌曲为没有填词的纯音乐，请您欣赏" rather than with nothing at all.</summary>
+    internal static bool IsPlaceholderLine(string line)
+    {
+        // Punctuation and spacing vary between providers; the words do not.
+        var words = string.Concat(line.Where(char.IsLetterOrDigit));
+        foreach (var ending in new[] { "请您欣赏", "请欣赏" })
+        {
+            if (words.EndsWith(ending, StringComparison.Ordinal))
+            {
+                words = words[..^ending.Length];
+                break;
+            }
+        }
+
+        return words is
+            "此歌曲为没有填词的纯音乐" or
+            "该歌曲为没有填词的纯音乐" or
+            "歌曲为没有填词的纯音乐" or
+            "此歌曲为纯音乐" or
+            "纯音乐" or
+            "暂无歌词" or
+            "该歌曲暂无歌词" or
+            "此歌曲暂无歌词" or
+            "歌曲暂无歌词" or
+            "没有填词";
+    }
+
     /// <summary>Whatever a provider sent, as lyrics: TTML, LRC (plain or enhanced), or plain text.</summary>
     public static Lyrics? ParseAny(string text)
     {
