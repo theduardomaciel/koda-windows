@@ -26,10 +26,12 @@ public sealed partial class PlaylistPage : Page
     private string? _continuation;
     private bool _loadingMore;
     private ScrollViewer? _scroller;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcher;
 
     public PlaylistPage()
     {
         InitializeComponent();
+        _dispatcher = DispatcherQueue;
         Tracks.ItemsSource = _rows;
         SongMenu.Attach(Tracks, () => _songs);
         App.Library.Changed += OnLibraryChanged;
@@ -222,9 +224,9 @@ public sealed partial class PlaylistPage : Page
         }
     }
 
-    private void OnLibraryChanged() => DispatcherQueue.TryEnqueue(UpdateFromLibrary);
+    private void OnLibraryChanged() => _dispatcher.TryEnqueue(UpdateFromLibrary);
 
-    private void OnAccountChanged() => DispatcherQueue.TryEnqueue(UpdateMore);
+    private void OnAccountChanged() => _dispatcher.TryEnqueue(UpdateMore);
 
     private void UpdateFromLibrary()
     {

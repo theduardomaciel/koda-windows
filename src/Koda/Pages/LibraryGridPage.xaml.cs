@@ -18,10 +18,12 @@ public sealed partial class LibraryGridPage : Page
 {
     private string _kind = "albums";
     private CardItem[] _cards = [];
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcher;
 
     public LibraryGridPage()
     {
         InitializeComponent();
+        _dispatcher = DispatcherQueue;
         AlbumMenu.Attach(Cards);
         ArtistMenu.Attach(Cards);
         PlaylistMenu.Attach(Cards);
@@ -52,7 +54,7 @@ public sealed partial class LibraryGridPage : Page
         Render();
     }
 
-    private void OnLibraryChanged() => DispatcherQueue.TryEnqueue(Render);
+    private void OnLibraryChanged() => _dispatcher.TryEnqueue(Render);
 
     private void Render()
     {
