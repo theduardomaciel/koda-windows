@@ -209,34 +209,39 @@ public class LyricsTests
     }
 
     [Fact]
-    public void TheHeadingOfSyncedLyricsBecomesCreditsAtTheEnd()
+    public void TheHeadingBeforeTheIntroBecomesCreditsAtTheEnd()
     {
         var song = new Song("id", "Song Title", "Artist Name", [], null, null, null, false, null);
         var lyrics = Lyrics.Synced(Lyrics.ParseLrc("""
             [00:00.00]Song Title - Artist Name
             [00:00.50]Lyrics by: Jane Doe
-            [00:05.00]The first real line
-            [00:09.00]And the second
+            [00:00.60]Pressed by: Some Studio
+            [00:12.00]The first real line
+            [00:16.00]And the second
             """)).WithCredits([new LyricsCredit("Lyrics from", "Someone", null)]);
 
         var cleaned = LyricsClient.WithoutLeadingCredits(lyrics, song);
 
-        Assert.NotNull(cleaned);
-        Assert.Equal(["The first real line", "And the second"], cleaned!.Lines.Select(l => l.Text));
+        Assert.Equal(["The first real line", "And the second"], cleaned.Lines.Select(l => l.Text));
         Assert.Equal([0, 1], cleaned.Lines.Select(l => l.Id));
-        Assert.Equal(["Someone", "Jane Doe"], cleaned.Credits.Select(c => c.Name));
-        Assert.Equal("Lyrics by", cleaned.Credits[^1].Role);
+        // The label we do not know becomes a credit too: the break fixed where the heading ended.
+        Assert.Equal(["Someone", "Jane Doe", "Some Studio"], cleaned.Credits.Select(c => c.Name));
+        Assert.Equal(["Lyrics from", "Lyrics by", "Pressed by"], cleaned.Credits.Select(c => c.Role));
     }
 
     [Fact]
-    public void TheHeadingOfPlainLyricsComesOffToo()
+    public void AShortIntroStillEndsTheHeading()
     {
         var song = new Song("id", "Song Title", "Artist Name", [], null, null, null, false, null);
+        var lyrics = Lyrics.Synced(Lyrics.ParseLrc("""
+            [00:00.00]Song Title - Artist Name
+            [00:00.20]Lyrics by: Jane Doe
+            [00:05.00]The first real line
+            """));
 
-        var cleaned = LyricsClient.WithoutLeadingCredits(
-            Lyrics.Unsynced("Song Title - Artist Name\nLyrics by: Jane Doe\nOne\nTwo"), song);
+        var cleaned = LyricsClient.WithoutLeadingCredits(lyrics, song);
 
-        Assert.Equal("One\nTwo", cleaned!.Plain);
+        Assert.Equal(["The first real line"], cleaned.Lines.Select(l => l.Text));
         Assert.Equal("Jane Doe", cleaned.Credits[^1].Name);
     }
 
@@ -244,25 +249,40 @@ public class LyricsTests
     public void ChineseCreditsStayAtTheEnd()
     {
         var song = new Song("id", "Song Title", "Artist Name", [], null, null, null, false, null);
+        var lyrics = Lyrics.Synced(Lyrics.ParseLrc("""
+            [00:00.00]Song Title - Artist Name
+            [00:00.10]作词 : 张三
+            [00:00.20]作曲：李四
+            [00:11.00]第一句
+            [00:15.00]第二句
+            """));
 
-        var cleaned = LyricsClient.WithoutLeadingCredits(
-            Lyrics.Unsynced("作词 : 张三\n作曲：李四\n第一句"), song);
+        var cleaned = LyricsClient.WithoutLeadingCredits(lyrics, song);
 
-        Assert.Equal("第一句", cleaned!.Plain);
+        Assert.Equal(["第一句", "第二句"], cleaned.Lines.Select(l => l.Text));
         Assert.Equal(["作词 张三", "作曲 李四"],
             cleaned.Credits.Select(credit => $"{credit.Role} {credit.Name}"));
     }
 
     [Fact]
-    public void AFirstLineThatOnlyLooksLikeAHeadingStays()
+    public void StaticLyricsAreLeftAlone()
     {
         var song = new Song("id", "Song Title", "Artist Name", [], null, null, null, false, null);
+        var lyrics = Lyrics.Unsynced("Song Title - Artist Name\nLyrics by: Jane Doe\nOne");
 
-        var cleaned = LyricsClient.WithoutLeadingCredits(
-            Lyrics.Unsynced("Song Title stays in the song\nOne"), song);
+        Assert.Same(lyrics, LyricsClient.WithoutLeadingCredits(lyrics, song));
+    }
 
-        Assert.Equal("Song Title stays in the song\nOne", cleaned!.Plain);
-        Assert.Empty(cleaned.Credits);
+    [Fact]
+    public void ARealOpeningLineSurvivesALongBreak()
+    {
+        var song = new Song("id", "Song Title", "Artist Name", [], null, null, null, false, null);
+        var lyrics = Lyrics.Synced(Lyrics.ParseLrc("""
+            [00:00.00]I remember when we were young
+            [00:12.00]And the second line
+            """));
+
+        Assert.Same(lyrics, LyricsClient.WithoutLeadingCredits(lyrics, song));
     }
 
     [Fact]
