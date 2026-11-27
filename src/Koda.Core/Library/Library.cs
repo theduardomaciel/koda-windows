@@ -440,6 +440,19 @@ public sealed class Library
     public void ToggleSave(PlaylistSummary playlist) => Edit(s => Toggle(s.Playlists, playlist, p => p.Id));
     public void ToggleSave(ArtistSummary artist) => Edit(s => Toggle(s.Artists, artist, a => a.Id));
 
+    /// <summary>Add a playlist to the library, or replace its summary in place. Used for an
+    /// account playlist just made here, which is already on the account and must not be queued
+    /// as a save.</summary>
+    public void UpsertPlaylist(PlaylistSummary playlist) => Edit(s =>
+    {
+        var index = s.Playlists.FindIndex(p => p.Id == playlist.Id);
+        if (index >= 0) s.Playlists[index] = playlist;
+        else s.Playlists.Insert(0, playlist);
+    });
+
+    /// <summary>Forget a playlist from the library, for one deleted on the account.</summary>
+    public void RemovePlaylist(string id) => Edit(s => s.Playlists.RemoveAll(p => p.Id == id));
+
     private static void Toggle<T>(List<T> list, T item, Func<T, string> id)
     {
         var index = list.FindIndex(x => id(x) == id(item));

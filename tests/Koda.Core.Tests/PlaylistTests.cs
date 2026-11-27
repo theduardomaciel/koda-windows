@@ -38,4 +38,30 @@ public class PlaylistTests
         Assert.Empty(Pages.PlaylistSongs(Json.Parse("{}")));
         Assert.Null(Pages.PlaylistContinuation(Json.Parse("{}")));
     }
+
+    [Fact]
+    public void APlaylistsStraplineNamesItsOwnerAndCount()
+    {
+        var playlist = new PlaylistSummary("PL1", "brasil.", "meninocoiso • 19 tracks", null);
+
+        Assert.Equal("meninocoiso", PlaylistAccess.OwnerOf(playlist));
+        Assert.Equal("19 tracks", PlaylistAccess.CountOf(playlist));
+        Assert.True(PlaylistAccess.IsOwned(playlist, "meninocoiso"));
+        Assert.True(PlaylistAccess.IsOwned(playlist, "MENINOCOISO"));
+    }
+
+    [Fact]
+    public void SavedAndGeneratedPlaylistsAreNotEditable()
+    {
+        var saved = new PlaylistSummary("PL2", "crying and screaming", "Ayanamii • 23 tracks", null);
+        var recap = new PlaylistSummary("PL3", "2025 Recap", "Made for meninocoiso • 100 songs", null);
+        var mix = new PlaylistSummary("RD1", "Discover Mix", "YouTube Music", null);
+        var bare = new PlaylistSummary("PL4", "Mine", null, null);
+
+        Assert.False(PlaylistAccess.IsOwned(saved, "meninocoiso"));
+        Assert.False(PlaylistAccess.IsOwned(recap, "meninocoiso"));
+        Assert.False(PlaylistAccess.IsOwned(mix, "meninocoiso"));
+        Assert.False(PlaylistAccess.IsOwned(bare, "meninocoiso"));
+        Assert.False(PlaylistAccess.IsOwned(saved, null));
+    }
 }

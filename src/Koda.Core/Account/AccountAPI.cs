@@ -98,9 +98,9 @@ public sealed partial class YouTubeMusic
     /// <c>MPRE…</c> id.</summary>
     public async Task SetSavedAsync(string playlistId, bool saved, CancellationToken cancellation = default)
     {
-        var id = playlistId.StartsWith("VL", StringComparison.Ordinal) ? playlistId[2..] : playlistId;
         await _api.MusicAsync(saved ? "like/like" : "like/removelike",
-            new JsonObject { ["target"] = new JsonObject { ["playlistId"] = id } }, cancellation, Signing.Required);
+            new JsonObject { ["target"] = new JsonObject { ["playlistId"] = PlaylistId(playlistId) } },
+            cancellation, Signing.Required);
     }
 
     /// <summary>Subscribe to an artist's channel (<c>UC…</c>), or unsubscribe.</summary>
@@ -109,6 +109,85 @@ public sealed partial class YouTubeMusic
         await _api.MusicAsync(subscribed ? "subscription/subscribe" : "subscription/unsubscribe",
             new JsonObject { ["channelIds"] = new JsonArray { channelId } }, cancellation, Signing.Required);
     }
+
+    // MARK: Playlists
+
+    /// <summary>Make a playlist on the account. The songs ride the create call, so a new playlist
+    /// with a selection arrives in one request; returns its id.</summary>
+    public async Task<string> CreatePlaylistAsync(string title, IReadOnlyList<string>? videoIds = null,
+        CancellationToken cancellation = default)
+    {
+        var payload = new JsonObject { ["title"] = title };
+        if (videoIds is { Count: > 0 })
+        {
+            var ids = new JsonArray();
+            foreach (var id in videoIds) ids.Add(id);
+            payload["videoIds"] = ids;
+        }
+
+        var root = await _api.MusicAsync("playlist/create", payload, cancellation, Signing.Required);
+        return root["playlistId"].NonEmpty ?? throw MusicException.BadResponse(200);
+    }
+
+    /// <summary>Add videos to a playlist the account owns. Batched because the edit endpoint
+    /// takes a bounded action list; one song is one action.</summary>
+    public async Task AddToPlaylistAsync(string playlistId, IReadOnlyList<string> videoIds,
+        CancellationToken cancellation = default)
+    {
+        if (videoIds.Count == 0) return;
+        var id = PlaylistId(playlistId);
+        foreach (var batch in videoIds.Distinct(StringComparer.Ordinal).Chunk(50))
+        {
+            var actions = new JsonArray();
+            foreach (var videoId in batch)
+            {
+                actions.Add(new JsonObject
+                {
+                    ["action"] = "ACTION_ADD_VIDEO",
+                    ["addedVideoId"] = videoId,
+                });
+            }
+
+            await EditAsync(id, actions, cancellation);
+        }
+    }
+
+    /// <summary>Rename a playlist the account owns.</summary>
+    public async Task RenamePlaylistAsync(string playlistId, string title, CancellationToken cancellation = default)
+    {
+        await EditAsync(PlaylistId(playlistId), new JsonArray
+        {
+            new JsonObject
+            {
+                ["action"] = "ACTION_SET_PLAYLIST_NAME",
+                ["playlistName"] = title,
+            },
+        }, cancellation);
+    }
+
+    /// <summary>Delete a playlist the account owns. Saved playlists cannot be deleted this way;
+    /// removing them from the library is <see cref="SetSavedAsync"/>.</summary>
+    public async Task DeletePlaylistAsync(string playlistId, CancellationToken cancellation = default)
+    {
+        await _api.MusicAsync("playlist/delete",
+            new JsonObject { ["playlistId"] = PlaylistId(playlistId) }, cancellation, Signing.Required);
+    }
+
+    /// <summary>One <c>browse/edit_playlist</c> action list, accepted only when YouTube says it
+    /// succeeded; the response carries no page to read.</summary>
+    private async Task EditAsync(string playlistId, JsonArray actions, CancellationToken cancellation)
+    {
+        var root = await _api.MusicAsync("browse/edit_playlist", new JsonObject
+        {
+            ["playlistId"] = playlistId,
+            ["actions"] = actions,
+        }, cancellation, Signing.Required);
+        if (root["status"].String is not "STATUS_SUCCEEDED") throw MusicException.BadResponse(200);
+    }
+
+    /// <summary>Playlist ids sometimes carry the <c>VL</c> browse prefix; writes take the bare id.</summary>
+    private static string PlaylistId(string playlistId) =>
+        playlistId.StartsWith("VL", StringComparison.Ordinal) ? playlistId[2..] : playlistId;
 
     // MARK: History
 

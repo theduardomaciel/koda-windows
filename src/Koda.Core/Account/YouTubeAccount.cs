@@ -577,6 +577,105 @@ public sealed class YouTubeAccount : IDisposable
         return true;
     }
 
+    // MARK: Playlists
+
+    /// <summary>Make a playlist on the account and put it in the library at once. The mirror is
+    /// updated with it so the next push does not mistake the new summary for a local save.</summary>
+    public async Task<PlaylistSummary> CreatePlaylistAsync(string name, IReadOnlyList<Song> songs,
+        CancellationToken cancellation = default)
+    {
+        if (!IsSignedIn || _isExpired) throw MusicException.SignedOut();
+        await _work.WaitAsync(cancellation);
+        try
+        {
+            var videoIds = songs.Select(song => song.Id).Distinct(StringComparer.Ordinal).ToArray();
+            var id = await _music.CreatePlaylistAsync(name, videoIds, cancellation);
+            var summary = new PlaylistSummary(id, name, PlaylistSubtitle(songs.Count), songs.FirstOrDefault()?.Artwork);
+            lock (_mirrorLock)
+            {
+                _library.UpsertPlaylist(summary);
+                _lastSeen.Playlists.Add(id);
+                _mirror.Playlists.Add(id);
+                SaveMirror();
+            }
+
+            return summary;
+        }
+        finally
+        {
+            _work.Release();
+        }
+    }
+
+    /// <summary>Add songs to a playlist the account owns. The playlist's summary does not change,
+    /// so the library is left alone.</summary>
+    public async Task AddToPlaylistAsync(PlaylistSummary playlist, IReadOnlyList<Song> songs,
+        CancellationToken cancellation = default)
+    {
+        if (!IsSignedIn || _isExpired) throw MusicException.SignedOut();
+        if (songs.Count == 0) return;
+        await _work.WaitAsync(cancellation);
+        try
+        {
+            await _music.AddToPlaylistAsync(playlist.Id,
+                [.. songs.Select(song => song.Id).Distinct(StringComparer.Ordinal)], cancellation);
+        }
+        finally
+        {
+            _work.Release();
+        }
+    }
+
+    /// <summary>Rename a playlist the account owns, and the library's summary with it.</summary>
+    public async Task RenamePlaylistAsync(PlaylistSummary playlist, string name,
+        CancellationToken cancellation = default)
+    {
+        if (!IsSignedIn || _isExpired) throw MusicException.SignedOut();
+        await _work.WaitAsync(cancellation);
+        try
+        {
+            await _music.RenamePlaylistAsync(playlist.Id, name, cancellation);
+            lock (_mirrorLock)
+            {
+                // Only the id is mirrored, so a rename needs no account bookkeeping.
+                _library.UpsertPlaylist(playlist with { Title = name });
+            }
+        }
+        finally
+        {
+            _work.Release();
+        }
+    }
+
+    /// <summary>Delete a playlist the account owns and take it out of the library.</summary>
+    public async Task DeletePlaylistAsync(PlaylistSummary playlist, CancellationToken cancellation = default)
+    {
+        if (!IsSignedIn || _isExpired) throw MusicException.SignedOut();
+        await _work.WaitAsync(cancellation);
+        try
+        {
+            await _music.DeletePlaylistAsync(playlist.Id, cancellation);
+            lock (_mirrorLock)
+            {
+                _library.RemovePlaylist(playlist.Id);
+                _lastSeen.Playlists.Remove(playlist.Id);
+                _mirror.Playlists.Remove(playlist.Id);
+                SaveMirror();
+            }
+        }
+        finally
+        {
+            _work.Release();
+        }
+    }
+
+    private string PlaylistSubtitle(int count)
+    {
+        var owner = _info?.Name;
+        if (string.IsNullOrWhiteSpace(owner)) owner = "You";
+        return $"{owner} • {count} track{(count == 1 ? "" : "s")}";
+    }
+
     // MARK: YouTube history
 
     /// <summary>A play heard for 15 seconds goes to the account's YouTube history, if the listener
