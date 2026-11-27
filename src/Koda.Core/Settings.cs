@@ -326,6 +326,10 @@ public sealed class Settings
     /// take the whole width. Off by default.</summary>
     public bool HidesSidebar { get; set; }
 
+    /// <summary>Opening Now Playing folds the sidebar to its icons, and leaving it unfolds
+    /// the sidebar the listener had. Off by default: the sidebar stays as it was.</summary>
+    public bool CollapsesSidebarOnNowPlaying { get; set; }
+
     /// <summary>Sponsor reads, self-promotion and subscribe reminders in videos are skipped,
     /// as SponsorBlock's community marked them. On by default.</summary>
     public bool SkipsSponsors { get; set; } = true;

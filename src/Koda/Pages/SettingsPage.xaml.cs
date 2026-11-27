@@ -186,6 +186,7 @@ public sealed partial class SettingsPage : Page
 
         ThemeBox.SelectedIndex = Array.IndexOf(Enum.GetValues<Theme>(), settings.Theme);
         SidebarToggleSwitch.IsOn = settings.ShowsTitleBarSidebarToggle;
+        CollapseSidebarSwitch.IsOn = settings.CollapsesSidebarOnNowPlaying;
 
         CacheLimitBox.Items.Clear();
         foreach (var limit in Enum.GetValues<CacheLimit>())
@@ -1268,6 +1269,12 @@ public sealed partial class SettingsPage : Page
     {
         if (!_loaded) return;
         App.Settings.Update(s => s.ShowsTitleBarSidebarToggle = SidebarToggleSwitch.IsOn);
+    }
+
+    private void OnCollapseSidebarOnNowPlayingToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loaded) return;
+        App.Settings.Update(s => s.CollapsesSidebarOnNowPlaying = CollapseSidebarSwitch.IsOn);
     }
 
     private void OnAnimatedBackgroundToggled(object sender, RoutedEventArgs e)

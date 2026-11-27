@@ -212,6 +212,17 @@ public class SettingsTests
     }
 
     [Fact]
+    public void TheNowPlayingSidebarCollapseDefaultsOffAndIsRemembered()
+    {
+        Assert.False(new Settings().CollapsesSidebarOnNowPlaying);
+
+        var file = Path.Combine(Fixtures.Scratch, $"settings-now-playing-sidebar-{Guid.NewGuid():N}.json");
+        File.WriteAllText(file, """{ "collapsesSidebarOnNowPlaying": true }""");
+
+        Assert.True(Settings.Load(file).CollapsesSidebarOnNowPlaying);
+    }
+
+    [Fact]
     public void TheTitleBarSidebarToggleDefaultsOffAndIsRemembered()
     {
         Assert.False(new Settings().ShowsTitleBarSidebarToggle);

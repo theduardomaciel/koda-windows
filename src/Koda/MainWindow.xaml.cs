@@ -79,6 +79,10 @@ public sealed partial class MainWindow : Window
     /// may unfold it again unless the listener has made a choice since.</summary>
     private bool _sidebarCollapsedForWidth;
 
+    /// <summary>Whether the app folded the sidebar on the way into Now Playing, so leaving
+    /// it can unfold the sidebar the listener had.</summary>
+    private bool _sidebarCollapsedForNowPlaying;
+
     private delegate nint WndProc(nint hwnd, uint msg, nint wParam, nint lParam);
     private static readonly WndProc SubclassedProc = OnWndProc;
 
@@ -275,11 +279,14 @@ public sealed partial class MainWindow : Window
         };
         Nav.RegisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty, (_, _) =>
         {
-            // Opening the pane while the window is narrow is the listener's choice;
-            // widening must not open it on top of that.
-            if (_sidebarCollapsedForWidth && Nav.IsPaneOpen)
+            if (Nav.IsPaneOpen)
             {
+                // Opening the pane while the window is narrow is the listener's choice;
+                // widening must not open it on top of that.
                 _sidebarCollapsedForWidth = false;
+                // A listener who unfolds the sidebar in Now Playing keeps it unfolded;
+                // leaving the player must not fold it back into the old state.
+                _sidebarCollapsedForNowPlaying = false;
             }
 
             UpdatePaneChrome();
@@ -649,6 +656,7 @@ public sealed partial class MainWindow : Window
     {
         UpdateBackButton();
         // Now Playing and the watch page are whole players: the bars step aside while they're open.
+        UpdateSidebarForNowPlaying(args.SourcePageType == typeof(NowPlayingPage));
         UpdateVideoBar();
         ApplySidePanel();
         // The frame can still report the outgoing whole-window player for a tick; ask
@@ -2501,6 +2509,38 @@ public sealed partial class MainWindow : Window
     }
 
     // MARK: sidebar
+
+    /// <summary>Opening Now Playing folds the sidebar to its icons when the listener asked
+    /// for it; leaving unfolds the sidebar they had. A sidebar the listener unfolds in the
+    /// player is left alone, because that is their choice.</summary>
+    private void UpdateSidebarForNowPlaying(bool onNowPlaying)
+    {
+        if (onNowPlaying)
+        {
+            if (!App.Settings.CollapsesSidebarOnNowPlaying
+                || App.Settings.HidesSidebar
+                || !Nav.IsPaneVisible
+                || !Nav.IsPaneOpen)
+            {
+                return;
+            }
+
+            _sidebarCollapsedForNowPlaying = true;
+            Nav.IsPaneOpen = false;
+            return;
+        }
+
+        if (!_sidebarCollapsedForNowPlaying)
+        {
+            return;
+        }
+
+        _sidebarCollapsedForNowPlaying = false;
+        if (Nav.IsPaneVisible && !App.Settings.HidesSidebar)
+        {
+            Nav.IsPaneOpen = true;
+        }
+    }
 
     private void ToggleSidebar()
     {

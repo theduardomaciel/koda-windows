@@ -247,6 +247,7 @@
                                         Minimum="0"
                                         Maximum="100"
                                         Value="100"
+                                        helpers:VolumeWheel.Enabled="True"
                                         AutomationProperties.Name="Volume" />
                                 </StackPanel>
                             </Flyout>

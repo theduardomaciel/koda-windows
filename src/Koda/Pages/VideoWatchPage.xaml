@@ -152,6 +152,7 @@
                                     VerticalAlignment="Center"
                                     Minimum="0"
                                     Maximum="100"
+                                    helpers:VolumeWheel.Enabled="True"
                                     ValueChanged="OnVolumeChanged"
                                     AutomationProperties.Name="Volume" />
                                 <TextBlock x:Name="TimeText" VerticalAlignment="Center" Margin="4,0,0,0" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="White" />

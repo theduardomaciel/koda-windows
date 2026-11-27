@@ -747,6 +747,7 @@
                                             Minimum="0"
                                             Maximum="100"
                                             Value="100"
+                                            helpers:VolumeWheel.Enabled="True"
                                             ValueChanged="OnBarVolumeChanged"
                                             AutomationProperties.Name="Volume" />
                                     </StackPanel>
@@ -760,6 +761,7 @@
                             Minimum="0"
                             Maximum="100"
                             Value="100"
+                            helpers:VolumeWheel.Enabled="True"
                             ValueChanged="OnVolumeChanged"
                             AutomationProperties.Name="Volume" />
                         <Button

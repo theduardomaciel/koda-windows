@@ -4,6 +4,10 @@ What changed in each release of Koda for Windows, newest first.
 
 ## Unreleased
 
+- **Scroll the volume.** The mouse wheel over any volume slider changes the volume, one
+  notch at a time, without also scrolling the page underneath.
+- **A quieter sidebar in Now Playing.** Settings → Appearance can fold the sidebar to its
+  icons when Now Playing opens and unfold it again when you leave. Off by default.
 - **Smooth motion (experimental).** Optional GPU frame interpolation for fixed-quality
   SDR VP9 video up to 1080p, presenting at up to 120 fps. Available in video settings
   and Settings → Videos, with status, audio timing compensation, Energy Saver bypass
