@@ -15,11 +15,14 @@ public static class PlaylistAccess
     /// <summary>True when <paramref name="owner"/> names the account and is not a generated list.</summary>
     public static bool IsOwned(string? owner, string? accountName)
     {
-        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(accountName)) return false;
+        if (string.IsNullOrWhiteSpace(owner)) return false;
         var name = owner.Trim();
         // YouTube makes these, not the listener; edits are refused.
         if (name.StartsWith("Made for ", StringComparison.OrdinalIgnoreCase)) return false;
         if (name.Equals("YouTube Music", StringComparison.OrdinalIgnoreCase)) return false;
+        // The placeholder used when a playlist is made before the account menu has answered.
+        if (name.Equals("You", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.IsNullOrWhiteSpace(accountName)) return false;
         return name.Equals(accountName.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 

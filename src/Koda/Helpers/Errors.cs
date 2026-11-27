@@ -11,6 +11,7 @@ public static class Errors
         MusicException { Kind: MusicException.Reason.Network } => "Can't reach YouTube Music",
         MusicException { Kind: MusicException.Reason.RateLimited } => "YouTube asked Koda to slow down",
         MusicException { Kind: MusicException.Reason.BotCheck } => "YouTube refused this session",
+        MusicException { Kind: MusicException.Reason.SignedOut } => "Sign in to YouTube Music again",
         MusicException { Kind: MusicException.Reason.BadResponse } => "This page didn't load",
         _ => "Something went wrong",
     };
@@ -20,6 +21,7 @@ public static class Errors
         MusicException { Kind: MusicException.Reason.Network } => "Check your connection, then try again.",
         MusicException { Kind: MusicException.Reason.RateLimited } => "Wait a minute, then try again.",
         MusicException { Kind: MusicException.Reason.BotCheck } => "A fresh session usually fixes it. Try again in a moment.",
+        MusicException { Kind: MusicException.Reason.SignedOut } => "Your session has expired; sign in from Settings.",
         MusicException { Kind: MusicException.Reason.Unplayable } m => m.Message,
         MusicException { Kind: MusicException.Reason.BadResponse } => "YouTube answered with something Koda couldn't read. Try again.",
         _ => error.Message,

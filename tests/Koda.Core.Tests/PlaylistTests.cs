@@ -64,4 +64,13 @@ public class PlaylistTests
         Assert.False(PlaylistAccess.IsOwned(bare, "meninocoiso"));
         Assert.False(PlaylistAccess.IsOwned(saved, null));
     }
+
+    [Fact]
+    public void APlaylistMadeBeforeTheAccountMenuAnsweredIsStillEditable()
+    {
+        var made = new PlaylistSummary("PL5", "New Playlist", "You • 0 tracks", null);
+
+        Assert.True(PlaylistAccess.IsOwned(made, null));
+        Assert.True(PlaylistAccess.IsOwned(made, "meninocoiso"));
+    }
 }
