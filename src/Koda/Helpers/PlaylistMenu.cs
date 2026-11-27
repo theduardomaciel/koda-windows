@@ -60,13 +60,18 @@ public static class PlaylistMenu
         menu.Items.Add(SongMenu.Item("Add to queue", "\uE8FD", () => _ = QueueAsync(playlist)));
         menu.Items.Add(new MenuFlyoutSeparator());
 
-        var saved = App.Library.IsSavedPlaylist(playlist.Id);
-        menu.Items.Add(SongMenu.Item(saved ? "Remove from Library" : "Save to Library",
-            saved ? "\uEB52" : "\uEB51", () => App.Library.ToggleSave(playlist)));
+        var owned = App.Account.IsSignedIn && !App.Account.IsExpired
+            && PlaylistAccess.IsOwned(playlist, App.Account.Info?.Name);
+        if (!owned)
+        {
+            var saved = App.Library.IsSavedPlaylist(playlist.Id);
+            menu.Items.Add(SongMenu.Item(saved ? "Remove from Library" : "Save to Library",
+                saved ? "\uEB52" : "\uEB51", () => App.Library.ToggleSave(playlist)));
+        }
+
         menu.Items.Add(SongMenu.Item("Copy link", "\uE8C8", () => CopyLink(playlist)));
 
-        if (App.Account.IsSignedIn && !App.Account.IsExpired
-            && PlaylistAccess.IsOwned(playlist, App.Account.Info?.Name))
+        if (owned)
         {
             menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(SongMenu.Item("Rename…", "\uE70F", () => _ = Dialogs.RenameAccountPlaylistAsync(playlist)));

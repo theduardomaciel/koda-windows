@@ -73,4 +73,20 @@ public class PlaylistTests
         Assert.True(PlaylistAccess.IsOwned(made, null));
         Assert.True(PlaylistAccess.IsOwned(made, "meninocoiso"));
     }
+
+    [Fact]
+    public void AnAccountPlaylistsSummaryUpdatesInPlaceAndLeavesAgain()
+    {
+        var library = new Library(null);
+        var playlist = new PlaylistSummary("PL6", "One", "me • 1 track", null);
+
+        library.UpsertPlaylist(playlist);
+        library.UpsertPlaylist(playlist with { Title = "Renamed" });
+
+        Assert.Equal("Renamed", Assert.Single(library.Playlists).Title);
+
+        library.RemovePlaylist("PL6");
+
+        Assert.Empty(library.Playlists);
+    }
 }

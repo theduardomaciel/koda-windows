@@ -259,8 +259,12 @@ public sealed partial class PlaylistPage : Page
         && PlaylistAccess.IsOwned(_playlist.Author ?? PlaylistAccess.OwnerOf(_playlist.Playlist),
             App.Account.Info?.Name);
 
-    private void UpdateMore() =>
+    private void UpdateMore()
+    {
+        // An owned playlist is already in the library; the heart would only remove it.
         MoreButton.Visibility = IsOwned ? Visibility.Visible : Visibility.Collapsed;
+        SaveButton.Visibility = IsOwned ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void OnMoreClick(object sender, RoutedEventArgs e)
     {
