@@ -660,6 +660,9 @@ public sealed class YouTubeAccount : IDisposable
                 _library.RemovePlaylist(playlist.Id);
                 _lastSeen.Playlists.Remove(playlist.Id);
                 _mirror.Playlists.Remove(playlist.Id);
+                // A save still waiting behind the delete would bring the playlist back.
+                _mirror.Pending.RemoveAll(change =>
+                    change.Kind == AccountChangeKind.Playlist && change.Id == playlist.Id);
                 SaveMirror();
             }
         }

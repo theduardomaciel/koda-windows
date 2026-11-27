@@ -26,7 +26,12 @@ public sealed partial class LibraryGridPage : Page
         ArtistMenu.Attach(Cards);
         PlaylistMenu.Attach(Cards);
         App.Library.Changed += OnLibraryChanged;
-        Unloaded += (_, _) => App.Library.Changed -= OnLibraryChanged;
+        App.Account.Changed += OnLibraryChanged;
+        Unloaded += (_, _) =>
+        {
+            App.Library.Changed -= OnLibraryChanged;
+            App.Account.Changed -= OnLibraryChanged;
+        };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs args)
@@ -83,13 +88,14 @@ public sealed partial class LibraryGridPage : Page
 
         HeroDetail.Text = _kind switch
         {
-            "playlists" => library.UserPlaylists.Length switch
+            "playlists" => (library.UserPlaylists.Length, library.Playlists.Length) switch
             {
-                0 => library.Playlists.Length == 0 ? "" : $"{library.Playlists.Length} saved",
-                1 when library.Playlists.Length == 0 => "1 yours",
-                var own => library.Playlists.Length == 0
-                    ? $"{own} yours"
-                    : $"{own} yours · {library.Playlists.Length} saved",
+                (0, 0) => "",
+                (0, 1) => "1 on YouTube Music",
+                (0, var online) => $"{online} on YouTube Music",
+                (1, 0) => "1 on this PC",
+                (var local, 0) => $"{local} on this PC",
+                (var local, var online) => $"{local} on this PC · {online} from YouTube Music",
             },
             "artists" => library.Artists.Length == 1 ? "1 artist" : $"{library.Artists.Length} artists",
             _ => library.Albums.Length == 1 ? "1 album" : $"{library.Albums.Length} albums",

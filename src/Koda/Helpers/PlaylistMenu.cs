@@ -65,6 +65,14 @@ public static class PlaylistMenu
             saved ? "\uEB52" : "\uEB51", () => App.Library.ToggleSave(playlist)));
         menu.Items.Add(SongMenu.Item("Copy link", "\uE8C8", () => CopyLink(playlist)));
 
+        if (App.Account.IsSignedIn && !App.Account.IsExpired
+            && PlaylistAccess.IsOwned(playlist, App.Account.Info?.Name))
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(SongMenu.Item("Rename…", "\uE70F", () => _ = Dialogs.RenameAccountPlaylistAsync(playlist)));
+            menu.Items.Add(SongMenu.Item("Delete playlist…", "\uE74D", () => _ = DeleteAccountAsync(playlist)));
+        }
+
         return menu;
     }
 
@@ -188,6 +196,14 @@ public static class PlaylistMenu
                 "The songs stay wherever else you saved them.", "Delete Playlist"))
         {
             App.Library.DeletePlaylist(playlist.Id);
+        }
+    }
+
+    private static async Task DeleteAccountAsync(PlaylistSummary playlist)
+    {
+        if (await Dialogs.DeleteAccountPlaylistAsync(playlist))
+        {
+            App.Shell?.NotePlaylistDeleted(playlist.Id);
         }
     }
 }

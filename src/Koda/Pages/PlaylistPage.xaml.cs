@@ -33,8 +33,16 @@ public sealed partial class PlaylistPage : Page
         Tracks.ItemsSource = _rows;
         SongMenu.Attach(Tracks, () => _songs);
         App.Library.Changed += OnLibraryChanged;
-        Unloaded += (_, _) => App.Library.Changed -= OnLibraryChanged;
+        App.Account.Changed += OnAccountChanged;
+        Unloaded += (_, _) =>
+        {
+            App.Library.Changed -= OnLibraryChanged;
+            App.Account.Changed -= OnAccountChanged;
+        };
     }
+
+    /// <summary>The playlist this page is showing, for the shell's delete handling.</summary>
+    public string PlaylistId => _id;
 
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
@@ -120,6 +128,7 @@ public sealed partial class PlaylistPage : Page
         // A long playlist arrives in pages; Download fetches the rest first.
         DownloadButton.AllSongs = AllSongsAsync;
         UpdateSave();
+        UpdateMore();
     }
 
     private void Append(IEnumerable<Song> songs)
@@ -213,7 +222,15 @@ public sealed partial class PlaylistPage : Page
         }
     }
 
-    private void OnLibraryChanged() => DispatcherQueue.TryEnqueue(UpdateSave);
+    private void OnLibraryChanged() => DispatcherQueue.TryEnqueue(UpdateFromLibrary);
+
+    private void OnAccountChanged() => DispatcherQueue.TryEnqueue(UpdateMore);
+
+    private void UpdateFromLibrary()
+    {
+        UpdateSave();
+        UpdateTitle();
+    }
 
     private void UpdateSave()
     {
@@ -221,6 +238,53 @@ public sealed partial class PlaylistPage : Page
         SaveIcon.Glyph = saved ? "" : "";
         SaveIcon.Foreground = (Brush)Application.Current.Resources[saved ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush"];
         ToolTipService.SetToolTip(SaveButton, saved ? "Remove from Library" : "Save to Library");
+    }
+
+    /// <summary>A rename made here or in the sidebar reaches the open page through the library.</summary>
+    private void UpdateTitle()
+    {
+        if (_playlist is null) return;
+        var summary = App.Library.Playlists.FirstOrDefault(playlist => playlist.Id == _playlist.Playlist.Id);
+        if (summary is null) return;
+        _playlist = _playlist with { Playlist = summary };
+        HeroTitle.Text = summary.Title;
+    }
+
+    private bool IsOwned =>
+        _playlist is not null
+        && App.Account.IsSignedIn
+        && !App.Account.IsExpired
+        && PlaylistAccess.IsOwned(_playlist.Author ?? PlaylistAccess.OwnerOf(_playlist.Playlist),
+            App.Account.Info?.Name);
+
+    private void UpdateMore() =>
+        MoreButton.Visibility = IsOwned ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnMoreClick(object sender, RoutedEventArgs e)
+    {
+        if (!IsOwned) return;
+        var menu = new MenuFlyout();
+        menu.Items.Add(SongMenu.Item("Rename…", "\uE70F", () => _ = RenameAsync()));
+        menu.Items.Add(SongMenu.Item("Delete playlist…", "\uE74D", () => _ = DeleteAsync()));
+        menu.ShowAt(MoreButton);
+    }
+
+    private async Task RenameAsync()
+    {
+        if (_playlist is null) return;
+        if (await Dialogs.RenameAccountPlaylistAsync(_playlist.Playlist))
+        {
+            UpdateTitle();
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_playlist is null) return;
+        if (await Dialogs.DeleteAccountPlaylistAsync(_playlist.Playlist))
+        {
+            App.Shell?.NotePlaylistDeleted(_id);
+        }
     }
 
     private void OnSaveClick(object sender, RoutedEventArgs e)

@@ -50,6 +50,10 @@
                                 <Button x:Name="SaveButton" Click="OnSaveClick" Padding="10,7" ToolTipService.ToolTip="Save to Library">
                                     <FontIcon x:Name="SaveIcon" Glyph="&#xEB51;" FontSize="14" />
                                 </Button>
+                                <Button x:Name="MoreButton" Click="OnMoreClick" Padding="10,7" Visibility="Collapsed"
+                                        ToolTipService.ToolTip="More" AutomationProperties.Name="More playlist actions">
+                                    <FontIcon Glyph="&#xE712;" FontSize="14" />
+                                </Button>
                             </StackPanel>
                         </StackPanel>
                     </Grid>

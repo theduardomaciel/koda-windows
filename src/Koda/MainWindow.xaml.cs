@@ -197,6 +197,7 @@ public sealed partial class MainWindow : Window
         Video.Tick += () => dispatch.TryEnqueue(UpdateVideoBarTime);
         Scrubbing.Attach(VideoScrubber, on => _videoScrubbing = on, Video.Seek, () => Video.HasVideo);
         App.Account.Changed += () => dispatch.TryEnqueue(UpdateVideoSidebar);
+        App.Account.Changed += () => dispatch.TryEnqueue(RefreshSidebar);
         App.Settings.Changed += _ => dispatch.TryEnqueue(UpdateVideoSidebar);
         UpdateVideoSidebar();
         Koda.Services.Profiles.Roster.Changed += () => dispatch.TryEnqueue(UpdateProfileChip);
@@ -563,6 +564,9 @@ public sealed partial class MainWindow : Window
                 && Guid.TryParse(tag["video-playlist:".Length..], out var videoPlaylist):
                 NavigateRoot(typeof(VideoListPage), new VideoListRequest(VideoListKind.Playlist, Playlist: videoPlaylist), tag);
                 break;
+            case not null when tag.StartsWith("yt-playlist:", StringComparison.Ordinal):
+                NavigateRoot(typeof(PlaylistPage), tag["yt-playlist:".Length..], tag);
+                break;
             case not null when tag.StartsWith("playlist:", StringComparison.Ordinal)
                                 && Guid.TryParse(tag["playlist:".Length..], out var id):
                 NavigateRoot(typeof(UserPlaylistPage), id, tag);
@@ -685,7 +689,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private static string? TagFor(Type page, object? parameter) => page.Name switch
+    private string? TagFor(Type page, object? parameter) => page.Name switch
     {
         nameof(HomePage) => "home",
         nameof(BrowsePage) or nameof(MoodPage) => "browse",
@@ -710,7 +714,7 @@ public sealed partial class MainWindow : Window
         },
         nameof(UserPlaylistPage) => parameter is Guid id ? $"playlist:{id}" : null,
         nameof(AlbumPage) => "albums",
-        nameof(PlaylistPage) => "playlists",
+        nameof(PlaylistPage) => PlaylistTag(parameter),
         nameof(ArtistPage) => "artists",
         nameof(SettingsPage) => "settings",
         nameof(VideoExplorePage) => "video-explore",
@@ -726,6 +730,24 @@ public sealed partial class MainWindow : Window
         },
         _ => null,
     };
+
+    /// <summary>The sidebar item for an account playlist, when it is one of the visible ones;
+    /// otherwise the page still belongs to the Playlists section.</summary>
+    private string PlaylistTag(object? parameter)
+    {
+        var id = parameter switch
+        {
+            string value => value,
+            PlaylistPage.PlaylistRequest request => request.Id,
+            _ => null,
+        };
+        if (id is not null && _playlistItems.Any(item => item.Tag as string == $"yt-playlist:{id}"))
+        {
+            return $"yt-playlist:{id}";
+        }
+
+        return "playlists";
+    }
 
     private void SelectTag(string tag)
     {
@@ -771,11 +793,16 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>The listener's playlists in the pane, between their header and New Playlist.</summary>
+    /// <summary>The listener's playlists in the pane, under New Playlist. A large library shows
+    /// the first ten and an All playlists shortcut to the full grid.</summary>
     private void RebuildPlaylists()
     {
-        var playlists = App.Library.UserPlaylists;
-        var signature = string.Join("|", playlists.Select(p => $"{p.Id}:{p.Name}:{p.Songs.Length}:{p.Modified.UtcTicks}"));
+        const int limit = 10;
+        var local = App.Library.UserPlaylists;
+        var online = App.Library.Playlists;
+        var signature = string.Join("|", local.Select(p => $"l:{p.Id}:{p.Name}:{p.Songs.Length}:{p.Modified.UtcTicks}"))
+            + "||" + string.Join("|", online.Select(p => $"o:{p.Id}:{p.Title}:{p.Subtitle}:{p.Artwork?.Url}"))
+            + $"||{App.Account.IsSignedIn}:{App.Account.IsExpired}:{App.Account.Info?.Name}";
         if (signature == _playlistSignature)
         {
             return;
@@ -789,20 +816,45 @@ public sealed partial class MainWindow : Window
 
         _playlistItems.Clear();
         var at = Nav.MenuItems.IndexOf(NewPlaylistItem);
-        if (at < 0)
-        {
-            at = Nav.MenuItems.Count;
-        }
+        at = at < 0 ? Nav.MenuItems.Count : at + 1;
 
-        foreach (var playlist in playlists)
+        var shown = 0;
+        foreach (var playlist in local)
         {
+            if (shown >= limit) break;
             var item = BuildPlaylistItem(playlist);
             Nav.MenuItems.Insert(at++, item);
             _playlistItems.Add(item);
+            shown++;
+        }
+
+        foreach (var playlist in online)
+        {
+            if (shown >= limit) break;
+            var item = BuildOnlinePlaylistItem(playlist);
+            Nav.MenuItems.Insert(at++, item);
+            _playlistItems.Add(item);
+            shown++;
+        }
+
+        if (local.Length + online.Length > limit)
+        {
+            var all = new NavigationViewItem
+            {
+                Content = "All playlists",
+                Tag = "playlists",
+                SelectsOnInvoked = false,
+                Icon = new FontIcon { Glyph = "\uE8FD" },
+            };
+            ToolTipService.SetToolTip(all, "Every playlist");
+            Nav.MenuItems.Insert(at, all);
+            _playlistItems.Add(all);
         }
 
         // A new playlist from a song menu, or a rename: the pane follows the selection.
-        if (_currentTag is { } tag && tag.StartsWith("playlist:", StringComparison.Ordinal))
+        if (_currentTag is { } tag
+            && (tag.StartsWith("playlist:", StringComparison.Ordinal)
+                || tag.StartsWith("yt-playlist:", StringComparison.Ordinal)))
         {
             SelectTag(tag);
         }
@@ -816,6 +868,7 @@ public sealed partial class MainWindow : Window
             Tag = $"playlist:{playlist.Id}",
             Icon = new FontIcon { Glyph = "\uE8FD" },
         };
+        ToolTipService.SetToolTip(item, playlist.Name);
 
         var menu = new MenuFlyout();
         var play = SongMenu.Item("Play", "\uE768", () =>
@@ -835,6 +888,37 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(SongMenu.Item("Delete playlist…", "\uE74D", () => _ = DeletePlaylistAsync(playlist)));
         item.ContextFlyout = menu;
         return item;
+    }
+
+    private NavigationViewItem BuildOnlinePlaylistItem(Koda.Core.PlaylistSummary playlist)
+    {
+        var item = new NavigationViewItem
+        {
+            Content = playlist.Title,
+            Tag = $"yt-playlist:{playlist.Id}",
+            Icon = new FontIcon { Glyph = "\uE753" },
+        };
+        ToolTipService.SetToolTip(item, string.IsNullOrWhiteSpace(playlist.Subtitle)
+            ? playlist.Title
+            : $"{playlist.Title} · {playlist.Subtitle}");
+        item.ContextFlyout = PlaylistMenu.MenuFor(playlist);
+        return item;
+    }
+
+    /// <summary>Open a playlist just made, with the pane already rebuilt so its item is selected.</summary>
+    public void OpenPlaylist(string id)
+    {
+        RebuildPlaylists();
+        NavigateRoot(typeof(PlaylistPage), id, $"yt-playlist:{id}");
+    }
+
+    /// <summary>Leave a playlist page that a delete just removed.</summary>
+    public void NotePlaylistDeleted(string id)
+    {
+        if (ContentFrame.Content is PlaylistPage page && page.PlaylistId == id)
+        {
+            NavigateRoot(typeof(LibraryGridPage), "playlists", "playlists");
+        }
     }
 
     private async System.Threading.Tasks.Task DeletePlaylistAsync(Koda.Core.UserPlaylist playlist)

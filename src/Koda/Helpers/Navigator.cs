@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Koda.Core;
 using Koda.Interop;
 using Koda.Playback;
@@ -190,26 +191,45 @@ public static class SongMenu
         }
     }
 
-    /// <summary>The listener's playlists, as Music's own Add to Playlist submenu, with New Playlist first.</summary>
+    /// <summary>The listener's playlists, as Music's own Add to Playlist submenu, with New Playlist first.
+    /// Signed in, YouTube Music playlists the account owns follow the ones on this PC.</summary>
     public static MenuFlyoutSubItem PlaylistSubmenu(Song song) => PlaylistSubmenu([song]);
 
     public static MenuFlyoutSubItem PlaylistSubmenu(IReadOnlyList<Song> songs)
     {
         var submenu = new MenuFlyoutSubItem { Text = "Add to playlist", Icon = new FontIcon { Glyph = "\uE710" } };
-        submenu.Items.Add(Item(songs.Count == 1 ? "New playlist…" : "New playlist…", "\uE710",
-            () => _ = Dialogs.CreatePlaylistAsync(songs)));
-        var playlists = App.Library.UserPlaylists;
-        if (playlists.Length == 0)
+        submenu.Items.Add(Item("New playlist…", "\uE710", () => _ = Dialogs.CreatePlaylistAsync(songs)));
+
+        var local = App.Library.UserPlaylists;
+        var accountName = App.Account.Info?.Name;
+        var online = App.Account.IsSignedIn && !App.Account.IsExpired
+            ? App.Library.Playlists
+                .Where(playlist => accountName is null || PlaylistAccess.IsOwned(playlist, accountName))
+                .ToArray()
+            : Array.Empty<PlaylistSummary>();
+
+        if (local.Length + online.Length > 0)
         {
-            return submenu;
+            submenu.Items.Add(new MenuFlyoutSeparator());
         }
 
-        submenu.Items.Add(new MenuFlyoutSeparator());
-        foreach (var playlist in playlists)
+        // Two playlists can share a name (the library has two "brasil." ones); the count tells
+        // them apart only when it has to.
+        var duplicates = local.Select(playlist => playlist.Name)
+            .Concat(online.Select(playlist => playlist.Title))
+            .GroupBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+
+        foreach (var playlist in local)
         {
             var known = playlist.Songs.Select(x => x.Id).ToHashSet();
             var containsAll = songs.All(x => known.Contains(x.Id));
-            var entry = Item(playlist.Name, containsAll ? "\uE73E" : "\uE8FD", () =>
+            var text = duplicates.Contains(playlist.Name)
+                ? $"{playlist.Name} · {playlist.Songs.Length} song{(playlist.Songs.Length == 1 ? "" : "s")}"
+                : playlist.Name;
+            var entry = Item(text, containsAll ? "\uE73E" : "\uE8FD", () =>
             {
                 var added = App.Library.AddToPlaylist(songs, playlist.Id);
                 App.Shell?.Note(added == 0
@@ -222,7 +242,37 @@ public static class SongMenu
             submenu.Items.Add(entry);
         }
 
+        if (local.Length > 0 && online.Length > 0)
+        {
+            submenu.Items.Add(new MenuFlyoutSeparator());
+        }
+
+        foreach (var playlist in online)
+        {
+            var detail = PlaylistAccess.CountOf(playlist);
+            var text = duplicates.Contains(playlist.Title) && detail is not null
+                ? $"{playlist.Title} · {detail}"
+                : playlist.Title;
+            submenu.Items.Add(Item(text, "\uE753",
+                () => _ = AddToAccountPlaylistAsync(playlist, songs)));
+        }
+
         return submenu;
+    }
+
+    private static async Task AddToAccountPlaylistAsync(PlaylistSummary playlist, IReadOnlyList<Song> songs)
+    {
+        try
+        {
+            await App.Account.AddToPlaylistAsync(playlist, songs);
+            App.Shell?.Note(songs.Count == 1
+                ? $"Added to {playlist.Title} on YouTube Music."
+                : $"Added {songs.Count} songs to {playlist.Title} on YouTube Music.");
+        }
+        catch (Exception error)
+        {
+            App.Shell?.Note($"{Errors.Title(error)}. {Errors.Describe(error)}");
+        }
     }
 
     public static MenuFlyoutItem Item(string text, string glyph, Action action)
