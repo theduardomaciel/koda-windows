@@ -413,9 +413,9 @@
                                     AutomationProperties.Name="Playlists"
                                     ToolTipService.ToolTip="Playlists">
                                     <muxc:NavigationViewItem.Icon>
-                                        <!-- MusicNote: the section is the listener's songs,
+                                        <!-- MusicInfo: a song mark for the listener's playlists,
                                              not a generic bulleted list. -->
-                                        <FontIcon Glyph="&#xEC4F;" />
+                                        <FontIcon Glyph="&#xE90B;" />
                                     </muxc:NavigationViewItem.Icon>
                                     <muxc:NavigationViewItem.Content>
                                         <Grid VerticalAlignment="Center">

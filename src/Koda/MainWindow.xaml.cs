@@ -951,7 +951,7 @@ public sealed partial class MainWindow : Window
         {
             Content = SidebarLabel(playlist.Name),
             Tag = $"playlist:{playlist.Id}",
-            Icon = new FontIcon { Glyph = "\uEC4F" },
+            Icon = new FontIcon { Glyph = "\uE90B" },
         };
         item.Loaded += OnSidebarChildLoaded;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, playlist.Name);
@@ -988,9 +988,9 @@ public sealed partial class MainWindow : Window
         {
             Content = SidebarLabel(playlist.Title),
             Tag = $"yt-playlist:{playlist.Id}",
-            // The section already says YouTube Music; a note reads as a playlist, a cloud
-            // reads as an account sync state.
-            Icon = new FontIcon { Glyph = "\uEC4F" },
+            // The section already says YouTube Music; MusicInfo reads as a song list, while
+            // a cloud would read as an account sync state.
+            Icon = new FontIcon { Glyph = "\uE90B" },
         };
         item.Loaded += OnSidebarChildLoaded;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, playlist.Title);
