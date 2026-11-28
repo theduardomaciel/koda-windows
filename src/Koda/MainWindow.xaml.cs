@@ -241,6 +241,7 @@ public sealed partial class MainWindow : Window
         App.Library.Changed += () => dispatch.TryEnqueue(RefreshSidebar);
         App.Library.Changed += () => dispatch.TryEnqueue(UpdateVideoSidebar);
         App.AudioStore.Changed += () => dispatch.TryEnqueue(RefreshSidebar);
+        App.Downloads.Problem += message => dispatch.TryEnqueue(() => Note(message));
         App.Library.Changed += () => dispatch.TryEnqueue(UpdateLike);
         App.Settings.Changed += _ => dispatch.TryEnqueue(ApplySkipSettings);
         App.Settings.Changed += _ => dispatch.TryEnqueue(RefreshNextSong);
@@ -329,6 +330,9 @@ public sealed partial class MainWindow : Window
 
             UpdatePaneChrome();
         });
+        Connectivity.Watch();
+        Connectivity.Changed += OnConnectivityChanged;
+        UpdateOfflineAvailability();
         NavigateRoot(typeof(HomePage), null, "home");
         RefreshSidebar();
 
@@ -749,6 +753,7 @@ public sealed partial class MainWindow : Window
             _ => "albums",
         },
         nameof(UserPlaylistPage) => parameter is Guid id ? $"playlist:{id}" : null,
+        nameof(DownloadedCollectionPage) => "downloads",
         nameof(AlbumPage) => "albums",
         nameof(PlaylistPage) => PlaylistTag(parameter),
         nameof(ArtistPage) => "artists",
@@ -851,6 +856,26 @@ public sealed partial class MainWindow : Window
                 section.IsExpanded = true;
                 return;
             }
+        }
+    }
+
+    // MARK: offline
+
+    private void OnConnectivityChanged() => DispatcherQueue.TryEnqueue(UpdateOfflineAvailability);
+
+    /// <summary>Ready Offline is a place only while the PC has no way out; the route stays,
+    /// so a link can still open it, and a connection returning moves the listener on.</summary>
+    private void UpdateOfflineAvailability()
+    {
+        var offline = !Connectivity.IsOnline;
+        OfflineItem.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
+        if (offline)
+        {
+            LibrarySection.IsExpanded = true;
+        }
+        else if (_currentTag == "offline")
+        {
+            NavigateRoot(typeof(SongsPage), "downloads", "downloads");
         }
     }
 
@@ -3336,6 +3361,7 @@ public sealed partial class MainWindow : Window
         }
 
         _shutdown = true;
+        Connectivity.Changed -= OnConnectivityChanged;
         CloseMiniPlayer();
         Video.Shutdown();
         Playback.Shutdown();

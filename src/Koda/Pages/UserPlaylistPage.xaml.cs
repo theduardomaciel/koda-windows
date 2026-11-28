@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Koda.Core;
+using Koda.Core.Storage;
 using Koda.Helpers;
 using Koda.Playback;
 using Microsoft.UI;
@@ -56,6 +57,10 @@ public sealed partial class UserPlaylistPage : Page
 
         _songs = playlist.Songs;
         DownloadButton.Title = playlist.Name;
+        DownloadButton.GroupId = $"mine:{playlist.Id}";
+        DownloadButton.GroupKind = DownloadGroupKind.Playlist;
+        DownloadButton.GroupSubtitle = "Your playlist";
+        DownloadButton.GroupArtwork = _songs.FirstOrDefault(s => s.Artwork is not null)?.Artwork;
         DownloadButton.Songs = playlist.Songs;
         HeroTitle.Text = playlist.Name;
         HeroDetail.Text = Format.SongList(_songs);

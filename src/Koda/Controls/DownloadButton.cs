@@ -67,11 +67,24 @@ public sealed class DownloadButton : Button
     /// <summary>What the collection is called, for the confirmation and the note.</summary>
     public string Title { get; set; } = "";
 
+    /// <summary>The album or playlist this button downloads, when it belongs to one; the
+    /// Downloads page keeps it as a card. Empty for a song's own button.</summary>
+    public string? GroupId { get; set; }
+
+    public DownloadGroupKind GroupKind { get; set; } = DownloadGroupKind.Playlist;
+
+    /// <summary>The artist or author under the collection's title.</summary>
+    public string? GroupSubtitle { get; set; }
+
+    public Artwork? GroupArtwork { get; set; }
+
     private void OnDownloadsChanged() => DispatcherQueue?.TryEnqueue(Render);
 
     private void Render()
     {
         var state = App.Downloads.StateOf(_songs);
+        var downloaded = _songs.Count(s => App.Downloads.StateOf(s).Phase == Downloads.Phase.Downloaded);
+        var partial = downloaded > 0 && downloaded < _songs.Count;
         IsEnabled = _songs.Count > 0;
         string text;
         string glyph;
@@ -89,6 +102,14 @@ public sealed class DownloadButton : Button
             default:
                 (text, glyph, help) = ("Download", "", "Download to play without a connection");
                 break;
+        }
+
+        // A collection partly here with nothing on its way: the count says how much, and a
+        // click starts the rest rather than beginning the whole download again.
+        if (partial && state.Phase == Downloads.Phase.None)
+        {
+            text = $"{downloaded} of {_songs.Count}";
+            help = "Some songs are here. Click to download the rest.";
         }
 
         _label.Text = text;
@@ -111,6 +132,12 @@ public sealed class DownloadButton : Button
             return;
         }
 
+        var what = string.IsNullOrEmpty(Title) ? "these songs" : $"“{Title}”";
+        if (!await Helpers.DownloadSpace.ConfirmAsync(what))
+        {
+            return;
+        }
+
         IReadOnlyList<Song> songs = _songs;
         if (AllSongs is { } all)
         {
@@ -127,7 +154,11 @@ public sealed class DownloadButton : Button
             }
         }
 
-        App.Downloads.Download(songs);
+        DownloadGroup? group = GroupId is { Length: > 0 } id
+            ? new DownloadGroup(id, GroupKind, string.IsNullOrEmpty(Title) ? "Downloaded" : Title,
+                GroupSubtitle, GroupArtwork, [.. songs], DateTimeOffset.UtcNow)
+            : null;
+        App.Downloads.Download(songs, group);
         App.Shell?.Note(songs.Count == 1
             ? $"Downloading “{songs[0].Title}”."
             : $"Downloading {songs.Count} songs.");

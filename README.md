@@ -66,7 +66,9 @@ Windows already trusts.
 
 - Liked songs, saved albums, playlists and artists, and playlists of your own.
 - **Downloads**: a song from its right-click menu, or a whole album or playlist, to play without a
-  connection. Songs you play all the way through are kept too, under Ready Offline.
+  connection. Downloaded albums and playlists appear as cards in Downloads, each opening a view
+  that works offline. Songs you play all the way through are kept too, and **Ready Offline**
+  appears in the sidebar when there is no connection.
 - **History** of every play by the day, and **listening stats**.
 - **Suggest less**: keep a song or an artist out of Home, mixes, radio and autoplay.
 - **Back up and restore** the whole library as one file, and **import a Koda for Android backup**.

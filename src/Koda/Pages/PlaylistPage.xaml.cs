@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Koda.Core;
+using Koda.Core.Storage;
 using Koda.Helpers;
 using Koda.Playback;
 using Koda.Services;
@@ -142,6 +143,10 @@ public sealed partial class PlaylistPage : Page
         Description.Text = page.Description ?? "";
         Description.Visibility = page.Description is null ? Visibility.Collapsed : Visibility.Visible;
         DownloadButton.Title = page.Playlist.Title;
+        DownloadButton.GroupId = $"yt:{page.Playlist.Id}";
+        DownloadButton.GroupKind = DownloadGroupKind.Playlist;
+        DownloadButton.GroupSubtitle = page.Author ?? page.Playlist.Subtitle;
+        DownloadButton.GroupArtwork = page.Playlist.Artwork;
         DownloadButton.Songs = _songs.ToArray();
         // A long playlist arrives in pages; Download fetches the rest first.
         DownloadButton.AllSongs = AllSongsAsync;

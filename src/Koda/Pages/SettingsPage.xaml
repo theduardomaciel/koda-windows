@@ -1340,6 +1340,17 @@
                         </StackPanel>
                         <Button Grid.Column="1" VerticalAlignment="Center" Content="Clear" Click="OnClearCacheClick" />
                     </Grid>
+                    <Border Style="{StaticResource SettingsDivider}" />
+                    <Grid Style="{StaticResource SettingsRow}">
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="This PC" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <TextBlock
+                                x:Name="FreeSpaceText"
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
             </Border>
 

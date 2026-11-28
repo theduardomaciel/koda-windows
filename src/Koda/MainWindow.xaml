@@ -381,7 +381,7 @@
                                                 <FontIcon Glyph="&#xE896;" />
                                             </muxc:NavigationViewItem.Icon>
                                         </muxc:NavigationViewItem>
-                                        <muxc:NavigationViewItem Content="Ready Offline" Tag="offline" ToolTipService.ToolTip="Songs kept on this PC">
+                                        <muxc:NavigationViewItem x:Name="OfflineItem" Content="Ready Offline" Tag="offline" ToolTipService.ToolTip="Songs kept on this PC">
                                             <muxc:NavigationViewItem.Icon>
                                                 <FontIcon Glyph="&#xE709;" />
                                             </muxc:NavigationViewItem.Icon>
