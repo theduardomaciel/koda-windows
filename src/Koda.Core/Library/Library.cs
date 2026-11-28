@@ -145,6 +145,8 @@ public sealed class Library
     // MARK: Reading
 
     public Song[] Liked { get { lock (_lock) return [.. _s.Liked]; } }
+    /// <summary>The account's Library → Songs cache, newest first. Read-only: see <see cref="SetAccountSongs"/>.</summary>
+    public Song[] AccountSongs { get { lock (_lock) return [.. _s.AccountSongs]; } }
     public AlbumSummary[] Albums { get { lock (_lock) return [.. _s.Albums]; } }
     public PlaylistSummary[] Playlists { get { lock (_lock) return [.. _s.Playlists]; } }
     public ArtistSummary[] Artists { get { lock (_lock) return [.. _s.Artists]; } }
@@ -482,6 +484,15 @@ public sealed class Library
         s.Artists = Merged(artists, s.Artists, artist => artist.Id);
     });
 
+    /// <summary>
+    /// Replace the account's Library → Songs cache. The list is the account's, not the
+    /// listener's: Koda never adds or removes one song from it, so a complete read is the whole
+    /// truth and a saved album removed elsewhere takes its tracks with it. Quiet: it came from
+    /// there.
+    /// </summary>
+    public void SetAccountSongs(IReadOnlyList<Song> songs) => EditQuietly(s =>
+        s.AccountSongs = [.. songs.DistinctBy(song => song.Id)]);
+
     /// <summary>Remove what the account no longer holds, after <see cref="MergeAccount"/>, when the
     /// library mirrors the account: likes and saves undone on another device go here too.</summary>
     public void DropMissing(IReadOnlySet<string>? liked, IReadOnlySet<string>? albums,
@@ -740,6 +751,8 @@ public sealed class Library
     private sealed class Snapshot
     {
         public List<Song> Liked { get; set; } = [];
+        /// <summary>The account's Library → Songs cache; not edited here, only replaced by a sync.</summary>
+        public List<Song> AccountSongs { get; set; } = [];
         public List<AlbumSummary> Albums { get; set; } = [];
         public List<PlaylistSummary> Playlists { get; set; } = [];
         public List<ArtistSummary> Artists { get; set; } = [];
@@ -879,6 +892,8 @@ public sealed class Library
     private static Snapshot Normalized(Snapshot s)
     {
         s.Liked ??= [];
+        s.AccountSongs ??= [];
+        s.AccountSongs = [.. s.AccountSongs.Where(song => song is not null).DistinctBy(song => song.Id)];
         s.Albums ??= [];
         s.Playlists ??= [];
         s.Artists ??= [];
@@ -1008,6 +1023,7 @@ public sealed class Library
         Edit(s =>
         {
             s.Liked = restored.Liked;
+            s.AccountSongs = restored.AccountSongs;
             s.Albums = restored.Albums;
             s.Playlists = restored.Playlists;
             s.Artists = restored.Artists;

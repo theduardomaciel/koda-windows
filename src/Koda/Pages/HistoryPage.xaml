@@ -13,7 +13,7 @@
         </Style>
 
         <DataTemplate x:Key="HistoryDayTemplate">
-            <Grid Height="40" Margin="0,12,0,0" ColumnSpacing="12">
+            <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -52,11 +52,6 @@
                 </StackPanel>
             </Grid>
         </DataTemplate>
-
-        <helpers:HistoryTemplateSelector
-            x:Key="HistoryRows"
-            Day="{StaticResource HistoryDayTemplate}"
-            Play="{StaticResource HistoryPlayTemplate}" />
     </Page.Resources>
 
     <Grid Padding="26,16,26,0" RowSpacing="14">
@@ -72,7 +67,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center" Spacing="2">
                 <TextBlock Text="Library" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock Text="History" Style="{ThemeResource TitleTextBlockStyle}" />
+                <TextBlock Text="Recently Played" Style="{ThemeResource TitleTextBlockStyle}" />
                 <TextBlock x:Name="HeroDetail" Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
@@ -103,7 +98,19 @@
             IsItemClickEnabled="True"
             ItemClick="OnEntryClick"
             ItemContainerStyle="{StaticResource HistoryRowStyle}"
-            ItemTemplateSelector="{StaticResource HistoryRows}" />
+            ItemTemplate="{StaticResource HistoryPlayTemplate}">
+            <ListView.GroupStyle>
+                <GroupStyle HeaderTemplate="{StaticResource HistoryDayTemplate}">
+                    <GroupStyle.HeaderContainerStyle>
+                        <Style TargetType="ListViewHeaderItem">
+                            <Setter Property="Padding" Value="12,20,12,6" />
+                            <Setter Property="MinHeight" Value="0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </GroupStyle.HeaderContainerStyle>
+                </GroupStyle>
+            </ListView.GroupStyle>
+        </ListView>
 
         <controls:ErrorState x:Name="Empty" Grid.Row="1" Visibility="Collapsed" />
     </Grid>

@@ -385,11 +385,12 @@ public sealed class YouTubeAccount : IDisposable
             try
             {
                 var liked = _music.LikedSongsAsync(cancellation: cancellation);
+                var songs = _music.LibrarySongsAsync(cancellation: cancellation);
                 var albums = _music.LibraryAlbumsAsync(cancellation: cancellation);
                 var playlists = _music.LibraryPlaylistsAsync(cancellation: cancellation);
                 var artists = _music.LibraryArtistsAsync(cancellation: cancellation);
-                await Task.WhenAll(liked, albums, playlists, artists);
-                account = new AccountLibrary(await liked, await albums, await playlists, await artists);
+                await Task.WhenAll(liked, songs, albums, playlists, artists);
+                account = new AccountLibrary(await liked, await songs, await albums, await playlists, await artists);
             }
             catch (MusicException e) when (e.Kind == MusicException.Reason.SignedOut)
             {

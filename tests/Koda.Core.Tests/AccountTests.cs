@@ -390,11 +390,13 @@ public class AccountTests
 
         mirror.Reconcile(library, new AccountLibrary(
             [Song("a"), Song("b"), Song("unlikedOffline")],
+            [Song("librarySong")],
             [Album("albumA")],
             [],
             []));
 
         Assert.Equal(new[] { "a", "b", "local" }, library.Liked.Select(s => s.Id));
+        Assert.Equal(new[] { "librarySong" }, library.AccountSongs.Select(s => s.Id));
         Assert.Equal(new[] { "albumA", "albumLocal" }, library.Albums.Select(a => a.Id));
         Assert.Equal(new[] { "a", "b", "unlikedOffline" }, mirror.Liked);
         Assert.Equal(new[] { "albumA" }, mirror.Albums);
@@ -428,9 +430,27 @@ public class AccountTests
         var mirror = new AccountMirror { Liked = ["a", "b"] };
         mirror.Queue(new AccountChange(AccountChangeKind.Liked, "likedOffline", true));
 
-        mirror.Reconcile(library, new AccountLibrary([Song("b"), Song("a")], [], [], []));
+        mirror.Reconcile(library, new AccountLibrary([Song("b"), Song("a")], [], [], [], []));
 
         Assert.Equal(new[] { "likedOffline", "b", "a", "localOnly" }, library.Liked.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void AReconcileReplacesLibrarySongsAndABackupCarriesThem()
+    {
+        var library = new Library(null);
+        var mirror = new AccountMirror();
+
+        mirror.Reconcile(library, new AccountLibrary([], [Song("a"), Song("b")], [], [], []));
+        Assert.Equal(new[] { "a", "b" }, library.AccountSongs.Select(s => s.Id));
+
+        // The account owns this list: a full read that no longer has "a" drops it here too.
+        mirror.Reconcile(library, new AccountLibrary([], [Song("b")], [], [], []));
+        Assert.Equal(new[] { "b" }, library.AccountSongs.Select(s => s.Id));
+
+        var other = new Library(null);
+        other.Restore(library.BackupData());
+        Assert.Equal(new[] { "b" }, other.AccountSongs.Select(s => s.Id));
     }
 
     // MARK: History

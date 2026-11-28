@@ -35,11 +35,12 @@ public sealed record AccountsList(string? Email, string? Name, AccountChannel[] 
 /// <summary>What a signed-in account holds, as one sync read it.</summary>
 public sealed record AccountLibrary(
     Song[] Liked,
+    Song[] Songs,
     AlbumSummary[] Albums,
     PlaylistSummary[] Playlists,
     ArtistSummary[] Artists)
 {
-    public static readonly AccountLibrary Empty = new([], [], [], []);
+    public static readonly AccountLibrary Empty = new([], [], [], [], []);
 }
 
 /// <summary>What a change is about: liked songs, saved albums, playlists and subscribed artists.</summary>
@@ -159,6 +160,11 @@ public sealed class AccountMirror
             account.Albums.Where(a => !removedAlbums.Contains(a.Id)).ToArray(),
             account.Playlists.Where(p => !removedPlaylists.Contains(p.Id)).ToArray(),
             account.Artists.Where(a => !removedArtists.Contains(a.Id)).ToArray());
+
+        // Library → Songs is read-only here: the account owns the list, and Koda never adds or
+        // removes one song from it. A complete read replaces the cache, so a saved album removed
+        // on another device takes its tracks with it.
+        library.SetAccountSongs(account.Songs);
 
         if (goneLiked.Count > 0 || goneAlbums.Count > 0 || gonePlaylists.Count > 0 || goneArtists.Count > 0)
         {

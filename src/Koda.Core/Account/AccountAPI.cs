@@ -45,6 +45,15 @@ public sealed partial class YouTubeMusic
         return [.. Pages.DedupeById(songs, song => song.Id).Take(limit)];
     }
 
+    /// <summary>Library → Songs, newest first, every page up to <paramref name="limit"/>. Unlike
+    /// <see cref="LikedSongsAsync"/> this is the whole library: liked songs and every track of the
+    /// albums saved to it, which were never liked. Read-only here; the account owns the list.</summary>
+    public async Task<Song[]> LibrarySongsAsync(int limit = 5000, CancellationToken cancellation = default)
+    {
+        var items = await LibraryAsync("FEmusic_liked_videos", limit, cancellation);
+        return [.. Pages.DedupeById(items.OfType<MusicItem.SongRecord>().Select(record => record.Value), song => song.Id).Take(limit)];
+    }
+
     /// <summary>Playlists in the library: the account's own and ones it saved. Liked Music and
     /// Episodes for Later are left out; liked songs come from <see cref="LikedSongsAsync"/>.</summary>
     public async Task<PlaylistSummary[]> LibraryPlaylistsAsync(int limit = 5000, CancellationToken cancellation = default)

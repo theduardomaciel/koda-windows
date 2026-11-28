@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Koda.Core;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 
 namespace Koda.Helpers;
 
@@ -247,14 +246,17 @@ public sealed record TrackRow(int Number, Song Song)
     public bool IsVideo => Song.IsVideo;
 }
 
-/// <summary>A day in History: a heading row, then one row per play under it.</summary>
-public sealed record HistoryDayRow(DateTimeOffset Day, int Plays)
+/// <summary>A day in Recently Played: a group header, then one row per play under it.</summary>
+public sealed class HistoryGroup : List<HistoryPlayRow>
 {
+    public HistoryGroup(DateTimeOffset day, IEnumerable<HistoryPlayRow> plays) : base(plays) => Day = day;
+
+    public DateTimeOffset Day { get; }
     public string Label => Format.Day(Day);
-    public string Detail => Format.Plays(Plays);
+    public string Detail => Format.Plays(Count);
 }
 
-/// <summary>One play in History, with the day's songs so playing from here queues the day.</summary>
+/// <summary>One play in Recently Played, with the day's songs so playing from here queues the day.</summary>
 public sealed record HistoryPlayRow(PlayEvent Event, Song[] DaySongs, int Index)
 {
     public Song Song => Event.Song;
@@ -285,18 +287,6 @@ public sealed record TopArtistRow(int Rank, string Name, ArtistRef? Ref, Artwork
     public string RankText => Rank.ToString();
     public string Detail => $"{Format.Listening(Seconds)} · {Format.Plays(Plays)}";
     public bool HasArtist => Ref?.Id is not null;
-}
-
-/// <summary>History's two row shapes in one flat list: a day's heading, and a play.</summary>
-public sealed partial class HistoryTemplateSelector : DataTemplateSelector
-{
-    public DataTemplate? Day { get; set; }
-    public DataTemplate? Play { get; set; }
-
-    protected override DataTemplate SelectTemplateCore(object item) =>
-        (item is HistoryDayRow ? Day : Play)!;
-
-    protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }
 
 /// <summary>A mood or genre on Browse: its name on a quiet wash of its own colour.</summary>

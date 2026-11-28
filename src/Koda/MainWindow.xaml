@@ -356,7 +356,7 @@
                                         <TextBlock Text="Library" VerticalAlignment="Center" />
                                     </muxc:NavigationViewItem.Content>
                                     <muxc:NavigationViewItem.MenuItems>
-                                        <muxc:NavigationViewItem Content="Recently Played" Tag="recent" ToolTipService.ToolTip="Recently Played">
+                                        <muxc:NavigationViewItem Content="Recently Played" Tag="recent" ToolTipService.ToolTip="Every play, by the day">
                                             <muxc:NavigationViewItem.Icon>
                                                 <FontIcon Glyph="&#xE823;" />
                                             </muxc:NavigationViewItem.Icon>
@@ -371,9 +371,9 @@
                                                 <FontIcon Glyph="&#xE93C;" />
                                             </muxc:NavigationViewItem.Icon>
                                         </muxc:NavigationViewItem>
-                                        <muxc:NavigationViewItem Content="History" Tag="history" ToolTipService.ToolTip="Every play, by the day">
+                                        <muxc:NavigationViewItem Content="Songs" Tag="songs" ToolTipService.ToolTip="Every song in your library">
                                             <muxc:NavigationViewItem.Icon>
-                                                <FontIcon Glyph="&#xE81C;" />
+                                                <FontIcon Glyph="&#xE8D6;" />
                                             </muxc:NavigationViewItem.Icon>
                                         </muxc:NavigationViewItem>
                                         <muxc:NavigationViewItem x:Name="DownloadsItem" Content="Downloads" Tag="downloads" ToolTipService.ToolTip="Downloads">

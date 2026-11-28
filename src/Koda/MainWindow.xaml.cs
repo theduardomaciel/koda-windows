@@ -550,13 +550,13 @@ public sealed partial class MainWindow : Window
                 ShowSearch();
                 break;
             case "recent":
+                NavigateRoot(typeof(HistoryPage), null, tag);
+                break;
+            case "songs":
             case "liked":
             case "downloads":
             case "offline":
                 NavigateRoot(typeof(SongsPage), tag, tag);
-                break;
-            case "history":
-                NavigateRoot(typeof(HistoryPage), null, tag);
                 break;
             case "albums":
             case "playlists":
@@ -730,12 +730,12 @@ public sealed partial class MainWindow : Window
         nameof(HomePage) => "home",
         nameof(BrowsePage) or nameof(MoodPage) => "browse",
         nameof(SearchPage) => "search",
-        nameof(HistoryPage) => "history",
+        nameof(HistoryPage) => "recent",
         nameof(StatsPage) => "stats",
         nameof(LastFmPage) => "lastfm",
         nameof(SongsPage) => (parameter as string) switch
         {
-            "recent" => "recent",
+            "songs" => "songs",
             "downloads" => "downloads",
             "offline" => "offline",
             // The mix is a generated playlist, not the listener's liked songs.

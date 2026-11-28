@@ -13,9 +13,9 @@ using Windows.UI;
 namespace Koda.Pages;
 
 /// <summary>
-/// A collection of songs from the library: Liked Songs, Recently Played, Downloads or
-/// Ready Offline. One cover, the count and listening time, Play and Shuffle, a sort for
-/// Liked Songs, and the songs themselves as dense rows.
+/// A collection of songs from the library: Songs, Liked Songs, Downloads or Ready Offline.
+/// One cover, the count and listening time, Play and Shuffle, a sort for the library views,
+/// and the songs themselves as dense rows.
 /// </summary>
 public sealed partial class SongsPage : Page
 {
@@ -29,11 +29,13 @@ public sealed partial class SongsPage : Page
         App.Library.Changed += OnLibraryChanged;
         App.AudioStore.Changed += OnLibraryChanged;
         App.Downloads.Changed += OnDownloadsChanged;
+        App.Account.Changed += OnAccountChanged;
         Unloaded += (_, _) =>
         {
             App.Library.Changed -= OnLibraryChanged;
             App.AudioStore.Changed -= OnLibraryChanged;
             App.Downloads.Changed -= OnDownloadsChanged;
+            App.Account.Changed -= OnAccountChanged;
         };
     }
 
@@ -52,7 +54,7 @@ public sealed partial class SongsPage : Page
 
         HeroTitle.Text = _source switch
         {
-            "recent" => "Recently Played",
+            "songs" => "Songs",
             "downloads" => "Downloads",
             "offline" => "Ready Offline",
             "mix" => "Your Mix",
@@ -60,7 +62,7 @@ public sealed partial class SongsPage : Page
         };
         var (glyph, tint) = _source switch
         {
-            "recent" => ("\uE823", Color.FromArgb(255, 232, 137, 12)),
+            "songs" => ("\uE8D6", Color.FromArgb(255, 38, 148, 160)),
             "downloads" => ("\uE896", Color.FromArgb(255, 43, 124, 211)),
             "offline" => ("\uE709", Color.FromArgb(255, 31, 146, 84)),
             // A generated mix, not the listener's likes: its own equalizer mark, in the violet
@@ -83,25 +85,53 @@ public sealed partial class SongsPage : Page
         Render();
     }
 
-    private void OnLibraryChanged() => DispatcherQueue.TryEnqueue(Render);
+    private void OnLibraryChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        // A play moves Recent and the stats, but the library's songs are the same. Keep a
+        // large list still while something is playing instead of rebuilding it under the pointer.
+        if (_source == "songs" && SameSongSet(SourceSongs()))
+        {
+            return;
+        }
+
+        Render();
+    });
+
+    private void OnAccountChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_source == "songs" && !SameSongSet(SourceSongs()))
+        {
+            Render();
+        }
+    });
 
     /// <summary>A download moved on. Progress only rewrites the line under the title; the list is
     /// built again only when its songs changed, so it does not flicker while songs come in.</summary>
     private void OnDownloadsChanged() => DispatcherQueue.TryEnqueue(() =>
     {
-        if (_source != "downloads")
+        if (_source is not ("downloads" or "songs"))
         {
             return;
         }
 
-        if (!App.Downloads.Songs.Select(s => s.Id).SequenceEqual(_songs.Select(s => s.Id)))
+        var songs = SourceSongs();
+        if (songs.Select(s => s.Id).SequenceEqual(_songs.Select(s => s.Id)))
         {
-            Render();
+            if (_source == "downloads")
+            {
+                HeroDetail.Text = DownloadsDetail();
+            }
+
             return;
         }
 
-        HeroDetail.Text = DownloadsDetail();
+        Render();
     });
+
+    /// <summary>Whether the list holds the same songs, whatever order the current sort put them in.</summary>
+    private bool SameSongSet(Song[] songs) =>
+        songs.Length == _songs.Length
+        && songs.Select(s => s.Id).ToHashSet(StringComparer.Ordinal).SetEquals(_songs.Select(s => s.Id));
 
     /// <summary>The count and time, the space taken, and how many are still on their way.</summary>
     private string DownloadsDetail()
@@ -122,27 +152,70 @@ public sealed partial class SongsPage : Page
         return string.Join(" · ", parts);
     }
 
+    /// <summary>The songs the current source shows, before anything else touches them.</summary>
+    private Song[] SourceSongs() => _source switch
+    {
+        "songs" => LibrarySongs(),
+        "downloads" => App.Downloads.Songs,
+        "offline" => App.AudioStore.CompleteSongs,
+        "mix" => App.MixSongs,
+        _ => SortedLiked(),
+    };
+
+    /// <summary>Everything saved to this library: the account's Library → Songs, likes,
+    /// playlist songs and downloads, one row per song. A song only ever played is not here.</summary>
+    private static Song[] LibrarySongs()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var songs = new List<Song>();
+
+        void Add(IEnumerable<Song> source)
+        {
+            foreach (var song in source)
+            {
+                if (seen.Add(song.Id))
+                {
+                    songs.Add(song);
+                }
+            }
+        }
+
+        Add(App.Library.AccountSongs);
+        Add(App.Library.Liked);
+        foreach (var playlist in App.Library.UserPlaylists)
+        {
+            Add(playlist.Songs);
+        }
+        Add(App.Downloads.Songs);
+
+        if (App.Settings.SongSort != SongSort.Recent)
+        {
+            return Sorted(songs);
+        }
+
+        // Recent first, then the rest by title: unplayed library songs still have a calm order.
+        var played = App.Library.Recent
+            .Select((song, index) => (song.Id, index))
+            .ToDictionary(x => x.Id, x => x.index, StringComparer.Ordinal);
+        return [.. songs
+            .OrderBy(song => played.TryGetValue(song.Id, out var index) ? index : int.MaxValue)
+            .ThenBy(song => song.Title, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
     private void Render()
     {
-        _songs = _source switch
-        {
-            "recent" => App.Library.Recent,
-            "downloads" => App.Downloads.Songs,
-            "offline" => App.AudioStore.CompleteSongs,
-            "mix" => App.MixSongs,
-            _ => SortedLiked(),
-        };
+        _songs = SourceSongs();
 
         Songs.ItemsSource = _songs;
         HeroDetail.Text = _source == "downloads" ? DownloadsDetail() : _songs.Length == 0 ? "" : Format.SongList(_songs);
 
         var any = _songs.Length > 0;
         PlayButton.Visibility = ShuffleButton.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-        ClearButton.Visibility = any && _source is "recent" or "downloads" ? Visibility.Visible : Visibility.Collapsed;
-        ClearLabel.Text = _source == "downloads" ? "Remove all" : "Clear";
-        ToolTipService.SetToolTip(ClearButton, _source == "downloads" ? "Remove every download" : "Clear your listening history");
+        ClearButton.Visibility = any && _source == "downloads" ? Visibility.Visible : Visibility.Collapsed;
+        ClearLabel.Text = "Remove all";
+        ToolTipService.SetToolTip(ClearButton, "Remove every download");
 
-        var sortable = _source == "liked" && _songs.Length > 1;
+        var sortable = (_source is "liked" or "songs") && _songs.Length > 1;
         SortButton.Visibility = sortable ? Visibility.Visible : Visibility.Collapsed;
         if (sortable)
         {
@@ -177,7 +250,8 @@ public sealed partial class SongsPage : Page
         Songs.Visibility = Visibility.Collapsed;
         var (title, message, glyph) = _source switch
         {
-            "recent" => ("Nothing played yet", "Songs you play appear here, newest first.", "\uE823"),
+            "songs" => ("No songs yet",
+                "Songs in your YouTube Music library, and songs you like, download or add to a playlist, appear here.", "\uE8D6"),
             "downloads" => ("No downloads yet", "Right-click a song and choose Download, or use Download on an album or playlist. Downloads stay on this PC and play without a connection.", "\uE896"),
             "offline" => ("Nothing ready offline",
                 "Songs you download, and songs you play all the way through, are kept on this PC and play without a connection.", "\uE709"),
@@ -188,16 +262,18 @@ public sealed partial class SongsPage : Page
         Empty.Show(title, message, glyph);
     }
 
-    private Song[] SortedLiked()
+    private Song[] SortedLiked() => Sorted(App.Library.Liked);
+
+    private static Song[] Sorted(IEnumerable<Song> songs)
     {
-        var liked = App.Library.Liked;
+        var list = songs as Song[] ?? [.. songs];
         return App.Settings.SongSort switch
         {
-            SongSort.Title => [.. liked.OrderBy(s => s.Title, StringComparer.CurrentCultureIgnoreCase)],
-            SongSort.Artist => [.. liked.OrderBy(s => s.ArtistLine, StringComparer.CurrentCultureIgnoreCase)],
-            // Most played first; OrderByDescending is stable, so ties keep the order they were liked in.
-            SongSort.MostPlayed => [.. liked.OrderByDescending(App.Library.PlaysOf)],
-            _ => liked,
+            SongSort.Title => [.. list.OrderBy(s => s.Title, StringComparer.CurrentCultureIgnoreCase)],
+            SongSort.Artist => [.. list.OrderBy(s => s.ArtistLine, StringComparer.CurrentCultureIgnoreCase)],
+            // Most played first; OrderByDescending is stable, so ties keep their source order.
+            SongSort.MostPlayed => [.. list.OrderByDescending(App.Library.PlaysOf)],
+            _ => list,
         };
     }
 
@@ -229,21 +305,15 @@ public sealed partial class SongsPage : Page
 
     private async void OnClearClick(object sender, RoutedEventArgs e)
     {
-        if (_source == "downloads")
+        if (_source != "downloads")
         {
-            if (await Dialogs.ConfirmAsync("Remove all downloads?",
-                    "They'll play from YouTube again, which needs a connection.", "Remove All"))
-            {
-                App.Downloads.RemoveAll();
-            }
-
             return;
         }
 
-        if (await Dialogs.ConfirmAsync("Clear your listening history?",
-                "Recently Played and Quick picks start over. Liked songs and stats stay.", "Clear History"))
+        if (await Dialogs.ConfirmAsync("Remove all downloads?",
+                "They'll play from YouTube again, which needs a connection.", "Remove All"))
         {
-            App.Library.ClearHistory();
+            App.Downloads.RemoveAll();
         }
     }
 }

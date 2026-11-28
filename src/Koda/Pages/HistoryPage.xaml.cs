@@ -6,19 +6,20 @@ using Koda.Helpers;
 using Koda.Playback;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 
 namespace Koda.Pages;
 
 /// <summary>
-/// Every play, newest first, under the day it happened: Recently Played keeps one row per
-/// song, History keeps each time. A row plays that day from where it sits; a play can be
-/// removed on its own, and the whole history can be cleared with a question first.
+/// Every play, newest first, under the day it happened: the Recently Played page. A row plays
+/// that day from where it sits; a play can be removed on its own, and the whole history can be
+/// cleared with a question first.
 /// </summary>
 public sealed partial class HistoryPage : Page
 {
-    private Song[] _songs = [];
+    private Song[] _queue = [];
 
     public HistoryPage()
     {
@@ -39,28 +40,34 @@ public sealed partial class HistoryPage : Page
     private void Render()
     {
         var history = App.Library.History;
-        _songs = [.. history.Select(p => p.Song)];
+        // Play and Shuffle take one row per song: a song played ten times belongs in the queue
+        // once, while the log below keeps every play.
+        _queue = [.. history.Select(p => p.Song).DistinctBy(song => song.Id).Take(200)];
 
-        var rows = new List<object>();
+        var groups = new List<HistoryGroup>();
         var index = 0;
         while (index < history.Length)
         {
             var day = history[index].Date.ToLocalTime().Date;
-            var plays = new List<PlayEvent>();
+            var events = new List<PlayEvent>();
             while (index < history.Length && history[index].Date.ToLocalTime().Date == day)
             {
-                plays.Add(history[index++]);
+                events.Add(history[index++]);
             }
 
-            var songs = plays.Select(p => p.Song).ToArray();
-            rows.Add(new HistoryDayRow(plays[0].Date, plays.Count));
-            for (var i = 0; i < plays.Count; i++)
+            var songs = events.Select(play => play.Song).ToArray();
+            var plays = new List<HistoryPlayRow>(events.Count);
+            for (var i = 0; i < events.Count; i++)
             {
-                rows.Add(new HistoryPlayRow(plays[i], songs, i));
+                plays.Add(new HistoryPlayRow(events[i], songs, i));
             }
+
+            groups.Add(new HistoryGroup(events[0].Date, plays));
         }
 
-        Entries.ItemsSource = rows;
+        // A grouped CollectionViewSource makes the day labels real group headers: they are
+        // ListViewHeaderItems, not rows, so they never hover, focus or click.
+        Entries.ItemsSource = new CollectionViewSource { IsSourceGrouped = true, Source = groups }.View;
         HeroDetail.Text = history.Length switch
         {
             0 => "",
@@ -101,13 +108,13 @@ public sealed partial class HistoryPage : Page
 
     private void OnPlayClick(object sender, RoutedEventArgs e)
     {
-        if (_songs.Length > 0)
+        if (_queue.Length > 0)
         {
-            _ = PlaybackService.Instance.PlayNowAsync(_songs[0], _songs.Take(200).ToArray());
+            _ = PlaybackService.Instance.PlayNowAsync(_queue[0], _queue);
         }
     }
 
-    private void OnShuffleClick(object sender, RoutedEventArgs e) => _ = PlaybackService.Instance.ShuffleAsync(_songs.Take(200).ToArray());
+    private void OnShuffleClick(object sender, RoutedEventArgs e) => _ = PlaybackService.Instance.ShuffleAsync(_queue);
 
     private async void OnClearClick(object sender, RoutedEventArgs e)
     {
