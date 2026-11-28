@@ -74,6 +74,10 @@ public sealed partial class MainWindow : Window
     /// <summary>Whether this session already offered to move the playlists made on this PC
     /// to the account.</summary>
     private bool _offeredPlaylistUpload;
+
+    /// <summary>The menu's scroll viewer, watched so the fixed footer's divider appears whenever
+    /// the sidebar content overflows, not only when the window is short.</summary>
+    private ScrollViewer? _sidebarMenuScroll;
     private string _videoPlaylistSignature = "";
     private readonly List<NavigationViewItem> _videoPlaylistItems = [];
     private DispatcherQueueTimer? _volumeSaveTimer;
@@ -285,6 +289,7 @@ public sealed partial class MainWindow : Window
                 root.Changed += OnRootChanged;
             }
 
+            HookSidebarFooterDivider();
             PromptPlaylistUploadIfNeeded();
         };
         RestoreZoom();
@@ -296,6 +301,7 @@ public sealed partial class MainWindow : Window
         ContentFrame.Navigated += OnContentNavigated;
         // The pane's width is part of the content's room: after it opens or closes, measure
         // the page again. Without this a page laid out at the old width stays cropped.
+        Nav.Loaded += (_, _) => HookSidebarFooterDivider();
         Nav.PaneOpened += (_, _) =>
         {
             // The compact pane folds its sections to icons. Opening it wide again puts
@@ -2527,6 +2533,53 @@ public sealed partial class MainWindow : Window
     private void UpdateLastFmSidebar() =>
         LastFmItem.Visibility = App.Settings.ShowsLastFm ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>Watches the menu's scroll viewer and the template's built-in footer separator.
+    /// The template only shows that line when the window is too short for both lists; the pane's
+    /// own divider follows the content actually overflowing.</summary>
+    private void HookSidebarFooterDivider()
+    {
+        if (_sidebarMenuScroll is not null)
+        {
+            return;
+        }
+
+        var menuScroll = FindSidebarVisual<ScrollViewer>(Nav, "MenuItemsScrollViewer");
+        if (menuScroll is null)
+        {
+            return;
+        }
+
+        _sidebarMenuScroll = menuScroll;
+        menuScroll.SizeChanged += (_, _) => QueueSidebarFooterDividerUpdate();
+        if (FindSidebarVisual<ItemsRepeater>(menuScroll, "MenuItemsHost") is { } host)
+        {
+            host.SizeChanged += (_, _) => QueueSidebarFooterDividerUpdate();
+        }
+
+        if (FindSidebarVisual<NavigationViewItemSeparator>(Nav, "VisualItemsSeparator") is { } builtIn)
+        {
+            builtIn.Height = 0;
+            builtIn.MinHeight = 0;
+            builtIn.Margin = new Thickness(0);
+            builtIn.Opacity = 0;
+        }
+
+        UpdateSidebarFooterDivider();
+    }
+
+    private void QueueSidebarFooterDividerUpdate() =>
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateSidebarFooterDivider);
+
+    private void UpdateSidebarFooterDivider()
+    {
+        if (_sidebarMenuScroll is not null)
+        {
+            SidebarFooterDivider.Visibility = _sidebarMenuScroll.ScrollableHeight > 0.5
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
     /// <summary>The videos in the sidebar follow the setting, and the account's own lists need the account.</summary>
     private void UpdateVideoSidebar()
     {
@@ -2848,6 +2901,26 @@ public sealed partial class MainWindow : Window
             }
 
             if (FindSidebarContentGrid(child) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private static T? FindSidebarVisual<T>(DependencyObject root, string name)
+        where T : FrameworkElement
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match && match.Name == name)
+            {
+                return match;
+            }
+
+            if (FindSidebarVisual<T>(child, name) is { } found)
             {
                 return found;
             }
