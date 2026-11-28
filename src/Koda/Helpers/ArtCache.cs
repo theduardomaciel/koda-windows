@@ -191,6 +191,7 @@ public static class ArtCache
             // The cache is an improvement, never a requirement.
         }
 
+        Failed.Clear();
         InvalidateUsage();
     }
 
