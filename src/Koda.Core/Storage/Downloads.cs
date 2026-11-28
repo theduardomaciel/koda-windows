@@ -198,6 +198,22 @@ public sealed class Downloads : IDisposable
         RaiseChanged();
     }
 
+    /// <summary>Keep the cover a collection's page just returned. A saved playlist can carry an
+    /// expired signed link; the page's fresh image replaces it for the card and its offline view.</summary>
+    public void RefreshGroupArtwork(string id, Artwork? artwork)
+    {
+        if (artwork is null) return;
+        lock (_lock)
+        {
+            var index = _groups.FindIndex(g => g.Id == id);
+            if (index < 0 || _groups[index].Artwork == artwork) return;
+            _groups[index] = _groups[index] with { Artwork = artwork };
+        }
+
+        SaveGroups();
+        RaiseChanged();
+    }
+
     private readonly Dictionary<string, string> _losslessFiles = [];
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
 

@@ -92,6 +92,50 @@ public class PlaylistTests
     }
 
     [Fact]
+    public void AFreshPlaylistCoverChangesOnlyTheCover()
+    {
+        var library = new Library(null);
+        var stale = new Artwork(new Uri("https://i.ytimg.com/pl_c/PL6/studio_square_thumbnail.jpg?sqp=old"));
+        var fresh = new Artwork(new Uri("https://yt3.googleusercontent.com/cover=s576"));
+        library.UpsertPlaylist(new PlaylistSummary("PL6", "One", "me • 1 track", stale));
+
+        library.RefreshPlaylistArtwork("PL6", fresh);
+
+        var updated = Assert.Single(library.Playlists);
+        Assert.Equal(fresh, updated.Artwork);
+        Assert.Equal("One", updated.Title);
+        Assert.Equal("me • 1 track", updated.Subtitle);
+
+        // Neither an unknown playlist nor a page without art changes anything.
+        library.RefreshPlaylistArtwork("PLmissing", fresh);
+        library.RefreshPlaylistArtwork("PL6", null);
+        Assert.Equal(fresh, Assert.Single(library.Playlists).Artwork);
+    }
+
+    [Fact]
+    public void AnAccountSyncRefreshesAKnownCollectionsCover()
+    {
+        var library = new Library(null);
+        var stale = new Artwork(new Uri("https://i.ytimg.com/pl_c/PL7/studio_square_thumbnail.jpg?sqp=old"));
+        var fresh = new Artwork(new Uri("https://yt3.googleusercontent.com/cover=s576"));
+        var playlist = new PlaylistSummary("PL7", "One", "me • 1 track", stale);
+        var album = new AlbumSummary("MPRE1", "Album", "Artist", [], null, null, stale);
+        var artist = new ArtistSummary("UC1", "Artist", null, stale);
+
+        library.UpsertPlaylist(playlist);
+        library.ToggleSave(album);
+        library.ToggleSave(artist);
+
+        library.MergeAccount([], [album with { Artwork = fresh }], [playlist with { Artwork = fresh }],
+            [artist with { Artwork = fresh }]);
+
+        Assert.Equal(fresh, Assert.Single(library.Playlists).Artwork);
+        Assert.Equal(fresh, Assert.Single(library.Albums).Artwork);
+        Assert.Equal(fresh, Assert.Single(library.Artists).Artwork);
+        Assert.Equal("One", Assert.Single(library.Playlists).Title);
+    }
+
+    [Fact]
     public void APlaylistCanBeKeptHereOrLinkedToItsAccountCopy()
     {
         var library = new Library(null);

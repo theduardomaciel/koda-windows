@@ -1337,11 +1337,22 @@ public sealed partial class SettingsPage : Page
         Notice("The listening cache is empty.");
     }
 
+    private void OnClearCoverCacheClick(object sender, RoutedEventArgs e)
+    {
+        ArtCache.Clear(keepDownloads: true);
+        RefreshStorage();
+        Notice("The cover cache is clear; downloaded collections keep their covers.");
+    }
+
     /// <summary>What is kept on disk, said plainly.</summary>
     private void RefreshStorage()
     {
         var limit = (long)App.Settings.CacheLimit;
         CacheSizeText.Text = $"{Size(App.AudioStore.CacheBytes)} of {Size(limit)} used.";
+        var (coverBytes, covers) = ArtCache.Usage();
+        CoverCacheText.Text = covers == 0
+            ? "Covers you see are kept for offline use. Download covers stay when you clear."
+            : $"{Size(coverBytes)} for {Format.Count(covers)} covers. Download covers stay when you clear.";
         FreeSpaceText.Text = DownloadSpace.Info() is { } drive
             ? $"{Size(drive.Free)} free of {Size(drive.Total)} ({drive.Name}). Downloads and the listening cache share this drive."
             : "The free space on this PC could not be read.";

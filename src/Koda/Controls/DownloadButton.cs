@@ -100,6 +100,16 @@ public sealed class DownloadButton : Button
                 GroupSubtitle, GroupArtwork, [.. _songs], DateTimeOffset.UtcNow));
         }
 
+        if (GroupId is { Length: > 0 } groupId)
+        {
+            App.Downloads.RefreshGroupArtwork(groupId, GroupArtwork);
+        }
+
+        if (GroupArtwork is { } groupArtwork)
+        {
+            _ = Helpers.ArtCache.RememberAsync(groupArtwork);
+        }
+
         string text;
         string glyph;
         string help;

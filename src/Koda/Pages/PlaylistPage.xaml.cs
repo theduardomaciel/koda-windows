@@ -153,6 +153,13 @@ public sealed partial class PlaylistPage : Page
         DownloadButton.Songs = _songs.ToArray();
         UpdateSave();
         UpdateMore();
+
+        // The library's saved summary can carry a signed Studio cover whose token has expired;
+        // this page was just given the account's current one. Keep it for the grid.
+        if (App.Library.IsSavedPlaylist(page.Playlist.Id))
+        {
+            App.Library.RefreshPlaylistArtwork(page.Playlist.Id, page.Playlist.Artwork);
+        }
     }
 
     private void Append(IEnumerable<Song> songs)

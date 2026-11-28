@@ -335,6 +335,7 @@ public sealed partial class MainWindow : Window
         UpdateOfflineAvailability();
         NavigateRoot(typeof(HomePage), null, "home");
         RefreshSidebar();
+        _ = ArtCache.RememberDownloadsAsync();
 
         OnTrackChanged();
         OnPlayStateChanged();

@@ -63,8 +63,19 @@ public static class Art
                 image.Opacity = 1;
             }
         };
-        // Twice the drawn size for high-DPI screens; Google scales on its side.
-        bitmap.UriSource = artwork.Resized(pixels * 2);
+        // A kept cover is there at once, even with no connection. The first time, the image
+        // comes from Google as before and is written to the cache in the background.
+        if (ArtCache.Cached(artwork) is { } local)
+        {
+            bitmap.UriSource = local;
+        }
+        else
+        {
+            // Twice the drawn size for high-DPI screens; Google scales on its side.
+            bitmap.UriSource = artwork.Resized(pixels * 2);
+            _ = ArtCache.RememberAsync(artwork);
+        }
+
         image.Source = bitmap;
     }
 }
