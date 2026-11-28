@@ -25,6 +25,7 @@ using Windows.Media;
 using CoreVirtualKeyStates = Windows.UI.Core.CoreVirtualKeyStates;
 using VirtualKey = Windows.System.VirtualKey;
 using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
+using LibrarySort = Koda.Core.LibrarySort;
 using MusicItem = Koda.Core.MusicItem;
 using SearchSuggestions = Koda.Core.SearchSuggestions;
 using SuggestionRanking = Koda.Core.SuggestionRanking;
@@ -213,6 +214,9 @@ public sealed partial class MainWindow : Window
         App.Account.Changed += () => dispatch.TryEnqueue(UpdateVideoSidebar);
         App.Account.Changed += () => dispatch.TryEnqueue(RefreshSidebar);
         App.Settings.Changed += _ => dispatch.TryEnqueue(UpdateVideoSidebar);
+        // The pane's playlists follow the library's Recent/Title order; changing that order
+        // on the grid reorders the pane without waiting for a library change.
+        App.Settings.Changed += _ => dispatch.TryEnqueue(RebuildPlaylists);
         UpdateVideoSidebar();
         Koda.Services.Profiles.Roster.Changed += () => dispatch.TryEnqueue(UpdateProfileChip);
         UpdateProfileChip();
@@ -859,15 +863,19 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>The listener's playlists in the pane, under All Playlists. The first fifty are
-    /// listed; All Playlists opens the full grid for the rest.</summary>
+    /// <summary>The listener's playlists in the pane, under All Playlists, in the same order
+    /// as the library's Playlists grid. The first fifty are listed; All Playlists opens the
+    /// full grid for the rest.</summary>
     private void RebuildPlaylists()
     {
+        var sort = App.Settings.LibrarySort;
         var local = App.Library.UserPlaylists;
         var online = App.Library.Playlists;
-        // The rows show names only: song counts and modified times would rebuild the pane
-        // every time a song was liked or a playlist was played.
-        var signature = string.Join("|", local.Select(p => $"l:{p.Id}:{p.Name}"))
+        // Recent means the most recently made or changed playlist here; the account's list
+        // already arrives in YouTube Music's order. The sort is part of the signature so
+        // changing the grid's sort reorders the pane at once.
+        var signature = $"{sort}|"
+            + string.Join("|", local.Select(p => $"l:{p.Id}:{p.Name}:{p.Modified.UtcTicks}"))
             + "||" + string.Join("|", online.Select(p => $"o:{p.Id}:{p.Title}:{p.Subtitle}"))
             + $"||{App.Account.IsSignedIn}:{App.Account.IsExpired}:{App.Account.Info?.Name}";
         if (signature == _playlistSignature)
@@ -885,8 +893,15 @@ public sealed partial class MainWindow : Window
         var at = PlaylistsSection.MenuItems.IndexOf(AllPlaylistsItem);
         at = at < 0 ? PlaylistsSection.MenuItems.Count : at + 1;
 
+        var localSorted = sort == LibrarySort.Recent
+            ? local.OrderByDescending(p => p.Modified).ToArray()
+            : local.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        var onlineSorted = sort == LibrarySort.Recent
+            ? online
+            : online.OrderBy(p => p.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+
         var shown = 0;
-        foreach (var playlist in local)
+        foreach (var playlist in localSorted)
         {
             if (shown >= SidebarPlaylistLimit) break;
             var item = BuildPlaylistItem(playlist);
@@ -895,7 +910,7 @@ public sealed partial class MainWindow : Window
             shown++;
         }
 
-        foreach (var playlist in online)
+        foreach (var playlist in onlineSorted)
         {
             if (shown >= SidebarPlaylistLimit) break;
             var item = BuildOnlinePlaylistItem(playlist);
