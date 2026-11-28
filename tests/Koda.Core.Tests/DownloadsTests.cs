@@ -131,6 +131,29 @@ public class DownloadsTests
     }
 
     [Fact]
+    public async Task RedownloadingACollectionKeepsItAndItsOrder()
+    {
+        var store = new AudioStore(Path.Combine(Fixtures.Scratch, $"downloads-merge-{Guid.NewGuid():N}"));
+        using var downloads = new Downloads(store,
+            (id, _) => Task.FromResult(Stream(id)), _ => Task.CompletedTask, new RangedServer());
+        var first = Song("song0000014");
+        var second = Song("song0000015");
+        var group = new DownloadGroup("playlist:test", DownloadGroupKind.Playlist, "A Playlist", "Maker",
+            null, [first, second], DateTimeOffset.UtcNow);
+
+        downloads.Download([first, second], group);
+        await WaitAsync(() => downloads.StateOf([first, second]).Phase == Downloads.Phase.Downloaded);
+        downloads.Remove([first]);
+
+        downloads.Download([second, first], group with { Songs = [second, first] });
+        await WaitAsync(() => downloads.StateOf(first).Phase == Downloads.Phase.Downloaded);
+
+        var held = Assert.Single(downloads.Groups);
+        Assert.Equal([second.Id, first.Id], held.Songs.Select(song => song.Id));
+        Assert.Equal(Downloads.Phase.Downloaded, downloads.StateOf(held.Songs).Phase);
+    }
+
+    [Fact]
     public async Task ASongDownloadedOnItsOwnHasNoCollectionCard()
     {
         var store = new AudioStore(Path.Combine(Fixtures.Scratch, $"downloads-loose-{Guid.NewGuid():N}"));
