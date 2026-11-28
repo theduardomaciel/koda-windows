@@ -87,6 +87,11 @@ public sealed partial class DownloadedCollectionPage : Page
         DownloadButton.GroupArtwork = group.Artwork;
         DownloadButton.Songs = group.Songs;
 
+        // An album's songs share the cover in the header, so its table stays plain. A
+        // playlist's songs come from different albums, so each row keeps its own cover.
+        Tracks.ItemTemplate = (DataTemplate)Application.Current.Resources[
+            group.Kind == DownloadGroupKind.Album ? "AlbumTrackRowTemplate" : "TrackRowTemplate"];
+
         var present = _songs.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var rows = group.Songs.Select((song, index) => (song, index))
             .Where(pair => present.Contains(pair.song.Id))
