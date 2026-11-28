@@ -12,7 +12,7 @@ namespace Koda.Helpers;
 
 /// <summary>
 /// The right-click menu of a playlist: play or shuffle it, add it to the queue, save an
-/// online playlist to the Library and copy its link, or rename and delete one made here.
+/// online playlist to the Library and copy its link, or move, rename and delete one made here.
 /// </summary>
 public static class PlaylistMenu
 {
@@ -94,11 +94,49 @@ public static class PlaylistMenu
         var queue = SongMenu.Item("Add to queue", "\uE8FD", () => PlaybackService.Instance.AddToQueue(playlist.Songs));
         queue.IsEnabled = hasSongs;
         menu.Items.Add(queue);
+        if (App.Account.IsSignedIn && !App.Account.IsExpired && App.Settings.SyncsYouTubeLibrary)
+        {
+            menu.Items.Add(SongMenu.Item("Add to YouTube Music", "\uE753", () => _ = UploadToYouTubeAsync(playlist)));
+        }
+
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(SongMenu.Item("Rename…", "\uE70F", () => _ = Dialogs.RenamePlaylistAsync(playlist)));
         menu.Items.Add(SongMenu.Item("Delete playlist…", "\uE74D", () => _ = DeleteAsync(playlist)));
 
         return menu;
+    }
+
+    /// <summary>Moves one local playlist to the account on demand; a failure leaves it here.</summary>
+    public static async Task UploadToYouTubeAsync(UserPlaylist playlist)
+    {
+        if (!App.Settings.SyncsYouTubeLibrary)
+        {
+            App.Shell?.Note("Turn on YouTube Music library sync to add playlists.");
+            return;
+        }
+
+        if (!App.Account.IsSignedIn || App.Account.IsExpired)
+        {
+            App.Shell?.Note("Sign in to YouTube Music to add the playlist.");
+            return;
+        }
+
+        if (PlaylistMigration.IsUploading)
+        {
+            App.Shell?.Note("A playlist is already being added. Try again in a moment.");
+            return;
+        }
+
+        App.Shell?.Note($"Adding “{playlist.Name}” to YouTube Music…");
+        var result = await PlaylistMigration.UploadAsync(playlist);
+        if (result.Succeeded == 0 && result.Failed == 0)
+        {
+            return;
+        }
+
+        App.Shell?.Note(result.Succeeded > 0
+            ? $"Added “{playlist.Name}” to YouTube Music."
+            : $"“{playlist.Name}” stayed on this PC. The reason was written to crash.txt.");
     }
 
     private static void Show(FrameworkElement host, ContextRequestedEventArgs args, PlaylistTarget playlist)

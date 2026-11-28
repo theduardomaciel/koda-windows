@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Koda.Core;
 using Koda.Core.Parsing;
 
@@ -88,5 +89,41 @@ public class PlaylistTests
         library.RemovePlaylist("PL6");
 
         Assert.Empty(library.Playlists);
+    }
+
+    [Fact]
+    public void APlaylistCanBeKeptHereOrLinkedToItsAccountCopy()
+    {
+        var library = new Library(null);
+        var kept = library.CreatePlaylist("Kept", localOnly: true);
+        var draft = library.CreatePlaylist("Draft");
+
+        Assert.True(kept.LocalOnly);
+        Assert.False(draft.LocalOnly);
+        Assert.Null(draft.RemoteId);
+
+        var modified = draft.Modified;
+        library.KeepPlaylistsLocal(new[] { kept.Id });
+        library.MarkPlaylistUploaded(draft.Id, "PLremote");
+
+        Assert.True(library.UserPlaylist(kept.Id)!.LocalOnly);
+        Assert.Equal("PLremote", library.UserPlaylist(draft.Id)!.RemoteId);
+        // Bookkeeping does not count as an edit, so Recent order stays put.
+        Assert.Equal(modified, library.UserPlaylist(draft.Id)!.Modified);
+    }
+
+    [Fact]
+    public void ThePlaylistBookkeepingFieldsSurviveJson()
+    {
+        var playlist = new UserPlaylist(Guid.NewGuid(), "Mix", [], DateTimeOffset.Now, DateTimeOffset.Now)
+        {
+            LocalOnly = true,
+            RemoteId = "PL1",
+        };
+
+        var back = JsonSerializer.Deserialize<UserPlaylist>(JsonSerializer.Serialize(playlist))!;
+
+        Assert.True(back.LocalOnly);
+        Assert.Equal("PL1", back.RemoteId);
     }
 }

@@ -431,6 +431,7 @@
                                             <Button
                                                 x:Name="NewPlaylistButton"
                                                 Grid.Column="1"
+                                                Margin="0,0,-8,0"
                                                 Style="{StaticResource SidebarActionButtonStyle}"
                                                 Click="OnNewPlaylistClick"
                                                 ToolTipService.ToolTip="New playlist"

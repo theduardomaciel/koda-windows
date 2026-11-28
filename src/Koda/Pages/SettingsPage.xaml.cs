@@ -1462,6 +1462,10 @@ public sealed partial class SettingsPage : Page
         if (!_loaded || YouTubeLibrarySwitch.IsOn == App.Settings.SyncsYouTubeLibrary) return;
         App.Settings.Update(s => s.SyncsYouTubeLibrary = YouTubeLibrarySwitch.IsOn);
         RefreshYouTube();
+        if (YouTubeLibrarySwitch.IsOn)
+        {
+            App.Shell?.PromptPlaylistUploadIfNeeded(force: true);
+        }
     }
 
     private void OnYouTubePlaysToggled(object sender, RoutedEventArgs e)

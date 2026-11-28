@@ -9,6 +9,14 @@ namespace Koda.Core;
 /// <summary>A playlist the listener made.</summary>
 public sealed record UserPlaylist(Guid Id, string Name, Song[] Songs, DateTimeOffset Created, DateTimeOffset Modified)
 {
+    /// <summary>The listener chose to keep this playlist on this PC rather than add it to the
+    /// account. It is never offered for upload again.</summary>
+    public bool LocalOnly { get; init; }
+
+    /// <summary>The YouTube Music playlist this one became, recorded before the local record is
+    /// removed so a crash between the account write and the cleanup cannot upload it twice.</summary>
+    public string? RemoteId { get; init; }
+
     public static UserPlaylist Create(string name, Song[] songs, DateTimeOffset created) =>
         new(Guid.NewGuid(), name, songs, created, created);
 
@@ -531,11 +539,12 @@ public sealed class Library
 
     public UserPlaylist? UserPlaylist(Guid id) { lock (_lock) return _s.UserPlaylists.Find(p => p.Id == id); }
 
-    public UserPlaylist CreatePlaylist(string name, IEnumerable<Song>? songs = null, DateTimeOffset? at = null)
+    public UserPlaylist CreatePlaylist(string name, IEnumerable<Song>? songs = null, DateTimeOffset? at = null,
+        bool localOnly = false)
     {
         var trimmed = name.Trim();
         var playlist = global::Koda.Core.UserPlaylist.Create(trimmed.Length == 0 ? "New Playlist" : trimmed,
-            Unique(songs ?? []), at ?? DateTimeOffset.Now);
+            Unique(songs ?? []), at ?? DateTimeOffset.Now) with { LocalOnly = localOnly };
         Edit(s => s.UserPlaylists.Insert(0, playlist));
         return playlist;
     }
@@ -546,6 +555,30 @@ public sealed class Library
         if (trimmed.Length == 0) return;
         EditPlaylist(id, p => p with { Name = trimmed });
     }
+
+    /// <summary>Remember that the listener chose to keep these playlists on this PC. This is a
+    /// metadata change, so their Modified time and Recent position stay where they were.</summary>
+    public void KeepPlaylistsLocal(IEnumerable<Guid> ids)
+    {
+        var keep = ids.ToHashSet();
+        if (keep.Count == 0) return;
+        EditQuietly(s =>
+        {
+            for (var i = 0; i < s.UserPlaylists.Count; i++)
+            {
+                var playlist = s.UserPlaylists[i];
+                if (keep.Contains(playlist.Id) && !playlist.LocalOnly)
+                {
+                    s.UserPlaylists[i] = playlist with { LocalOnly = true };
+                }
+            }
+        });
+    }
+
+    /// <summary>Record the account copy just made for this playlist, without moving it in Recent.
+    /// The record is removed straight after; the ID only bridges a crash between the two edits.</summary>
+    public void MarkPlaylistUploaded(Guid id, string remoteId) =>
+        EditPlaylistMetadata(id, p => p with { RemoteId = remoteId });
 
     public void DeletePlaylist(Guid id) => Edit(s => s.UserPlaylists.RemoveAll(p => p.Id == id));
 
@@ -591,6 +624,15 @@ public sealed class Library
         var index = s.UserPlaylists.FindIndex(p => p.Id == id);
         if (index < 0) return;
         s.UserPlaylists[index] = change(s.UserPlaylists[index]) with { Modified = DateTimeOffset.Now };
+    });
+
+    /// <summary>A bookkeeping change that is not the listener editing the playlist, so it must
+    /// not move the playlist's Modified time or its Recent position.</summary>
+    private void EditPlaylistMetadata(Guid id, Func<UserPlaylist, UserPlaylist> change) => EditQuietly(s =>
+    {
+        var index = s.UserPlaylists.FindIndex(p => p.Id == id);
+        if (index < 0) return;
+        s.UserPlaylists[index] = change(s.UserPlaylists[index]);
     });
 
     private static Song[] Unique(IEnumerable<Song> songs)

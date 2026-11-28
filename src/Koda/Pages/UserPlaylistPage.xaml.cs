@@ -161,6 +161,12 @@ public sealed partial class UserPlaylistPage : Page
         var queue = SongMenu.Item("Add to queue", "\uE8FD", () => PlaybackService.Instance.AddToQueue(playlist.Songs));
         queue.IsEnabled = hasSongs;
         menu.Items.Add(queue);
+        if (App.Account.IsSignedIn && !App.Account.IsExpired && App.Settings.SyncsYouTubeLibrary)
+        {
+            menu.Items.Add(SongMenu.Item("Add to YouTube Music", "\uE753",
+                () => _ = PlaylistMenu.UploadToYouTubeAsync(playlist)));
+        }
+
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(SongMenu.Item("Rename…", "\uE70F", () => _ = Dialogs.RenamePlaylistAsync(playlist)));
         var delete = SongMenu.Item($"Delete playlist…", "\uE74D", () => _ = DeleteAsync(playlist));

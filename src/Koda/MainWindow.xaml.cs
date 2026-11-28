@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Koda.Helpers;
 using Koda.Interop;
 using Koda.Pages;
@@ -69,6 +70,10 @@ public sealed partial class MainWindow : Window
     /// <summary>Set while the saved section states are applied, so restoring them is not
     /// written straight back as a listener choice.</summary>
     private bool _restoringSidebarSections;
+
+    /// <summary>Whether this session already offered to move the playlists made on this PC
+    /// to the account.</summary>
+    private bool _offeredPlaylistUpload;
     private string _videoPlaylistSignature = "";
     private readonly List<NavigationViewItem> _videoPlaylistItems = [];
     private DispatcherQueueTimer? _volumeSaveTimer;
@@ -213,6 +218,7 @@ public sealed partial class MainWindow : Window
         Scrubbing.Attach(VideoScrubber, on => _videoScrubbing = on, Video.Seek, () => Video.HasVideo);
         App.Account.Changed += () => dispatch.TryEnqueue(UpdateVideoSidebar);
         App.Account.Changed += () => dispatch.TryEnqueue(RefreshSidebar);
+        App.Account.Changed += () => dispatch.TryEnqueue(() => PromptPlaylistUploadIfNeeded());
         App.Settings.Changed += _ => dispatch.TryEnqueue(UpdateVideoSidebar);
         // The pane's playlists follow the library's Recent/Title order; changing that order
         // on the grid reorders the pane without waiting for a library change.
@@ -276,6 +282,8 @@ public sealed partial class MainWindow : Window
                 root.Changed -= OnRootChanged;
                 root.Changed += OnRootChanged;
             }
+
+            PromptPlaylistUploadIfNeeded();
         };
         RestoreZoom();
 
@@ -379,6 +387,8 @@ public sealed partial class MainWindow : Window
                 (AppWindow.Presenter as OverlappedPresenter)?.Maximize();
             }
         }
+
+        PromptPlaylistUploadIfNeeded();
     }
 
     private void OnTitleBarSizeChanged(object sender, SizeChangedEventArgs args) => ApplyTitleBarChrome();
@@ -960,6 +970,11 @@ public sealed partial class MainWindow : Window
         var queue = SongMenu.Item("Add to queue", "\uE8FD", () => Playback.AddToQueue(playlist.Songs));
         queue.IsEnabled = playlist.Songs.Length > 0;
         menu.Items.Add(queue);
+        if (App.Account.IsSignedIn && !App.Account.IsExpired && App.Settings.SyncsYouTubeLibrary)
+        {
+            menu.Items.Add(SongMenu.Item("Add to YouTube Music", "\uE753", () => _ = PlaylistMenu.UploadToYouTubeAsync(playlist)));
+        }
+
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(SongMenu.Item("Rename…", "\uE70F", () => _ = Dialogs.RenamePlaylistAsync(playlist)));
         menu.Items.Add(SongMenu.Item("Delete playlist…", "\uE74D", () => _ = DeletePlaylistAsync(playlist)));
@@ -973,7 +988,9 @@ public sealed partial class MainWindow : Window
         {
             Content = SidebarLabel(playlist.Title),
             Tag = $"yt-playlist:{playlist.Id}",
-            Icon = new FontIcon { Glyph = "\uE753" },
+            // The section already says YouTube Music; a note reads as a playlist, a cloud
+            // reads as an account sync state.
+            Icon = new FontIcon { Glyph = "\uEC4F" },
         };
         item.Loaded += OnSidebarChildLoaded;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, playlist.Title);
@@ -2862,6 +2879,97 @@ public sealed partial class MainWindow : Window
         else if (container == PlaylistsSection)
         {
             App.Settings.Update(s => s.PlaylistsSectionExpanded = expanded);
+        }
+    }
+
+    // MARK: playlist upload
+
+    /// <summary>Offers once per session to move drafts made on this PC into the account. Called
+    /// after the shell loads, when the account changes, and when sync is switched on.</summary>
+    public void PromptPlaylistUploadIfNeeded(bool force = false)
+    {
+        if (force)
+        {
+            _offeredPlaylistUpload = false;
+        }
+
+        if (!App.Account.IsSignedIn || App.Account.IsExpired)
+        {
+            // A new session can still have drafts; a later sign-in offers them again.
+            _offeredPlaylistUpload = false;
+            return;
+        }
+
+        if (_offeredPlaylistUpload
+            || PlaylistMigration.IsUploading
+            || Root.XamlRoot is null
+            || !AppWindow.IsVisible
+            || (AppWindow.Presenter as OverlappedPresenter)?.State == OverlappedPresenterState.Minimized
+            || !App.Settings.SyncsYouTubeLibrary
+            || App.Account.IsSyncing)
+        {
+            return;
+        }
+
+        PlaylistMigration.Cleanup();
+        var drafts = PlaylistMigration.Drafts();
+        if (drafts.Length == 0)
+        {
+            return;
+        }
+
+        _offeredPlaylistUpload = true;
+        _ = OfferPlaylistUploadAsync(drafts);
+    }
+
+    private async Task OfferPlaylistUploadAsync(Koda.Core.UserPlaylist[] drafts)
+    {
+        var choice = await Dialogs.AskToUploadPlaylistsAsync(drafts);
+        if (choice == PlaylistUploadChoice.Unavailable)
+        {
+            // Another dialog was up (the sign-in sheet, most often). A later account change
+            // or the sheet's close will ask again.
+            _offeredPlaylistUpload = false;
+            return;
+        }
+
+        if (choice == PlaylistUploadChoice.KeepLocal)
+        {
+            PlaylistMigration.KeepLocal(drafts);
+            Note(drafts.Length == 1
+                ? "Kept the playlist on this PC."
+                : $"Kept {drafts.Length} playlists on this PC.");
+            return;
+        }
+
+        if (choice != PlaylistUploadChoice.Upload)
+        {
+            return;
+        }
+
+        Note(drafts.Length == 1
+            ? "Adding the playlist to YouTube Music…"
+            : $"Adding {drafts.Length} playlists to YouTube Music…");
+
+        var result = await PlaylistMigration.UploadAsync(drafts);
+        if (result.Succeeded == 0 && result.Failed == 0)
+        {
+            return;
+        }
+
+        if (result.Failed == 0)
+        {
+            Note(result.Succeeded == 1
+                ? "Added the playlist to YouTube Music."
+                : $"Added {result.Succeeded} playlists to YouTube Music.");
+        }
+        else if (result.Succeeded == 0)
+        {
+            Note("The playlists couldn't be added. They're still on this PC.");
+        }
+        else
+        {
+            Note($"Added {result.Succeeded}; {result.Failed} stayed on this PC.");
         }
     }
 

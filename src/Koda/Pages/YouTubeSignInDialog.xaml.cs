@@ -69,6 +69,7 @@ public sealed partial class YouTubeSignInDialog : ContentDialog
     private bool _initialized;
     private bool _finishing;
     private bool _closed;
+    private bool _signedIn;
     private bool _switchMode;
     private string? _switchUrl;
     private string? _switchPageId;
@@ -339,6 +340,7 @@ public sealed partial class YouTubeSignInDialog : ContentDialog
         try
         {
             await EngineHost.Account.CompleteSignInAsync(cookies);
+            _signedIn = true;
             if (!_closed) Hide();
         }
         catch (YouTubeSignInException error)
@@ -464,7 +466,15 @@ public sealed partial class YouTubeSignInDialog : ContentDialog
         host.Equals("youtube.com", StringComparison.OrdinalIgnoreCase)
         || host.EndsWith(".youtube.com", StringComparison.OrdinalIgnoreCase);
 
-    private void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args) => Cleanup();
+    private void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
+    {
+        Cleanup();
+        if (_signedIn && App.Shell is { } shell)
+        {
+            // Let the sign-in sheet finish closing before the playlist offer can appear.
+            shell.DispatcherQueue.TryEnqueue(() => shell.PromptPlaylistUploadIfNeeded());
+        }
+    }
 
     /// <summary>The browser and its profile go; the profile's files can take a moment to let go.</summary>
     private void Cleanup()

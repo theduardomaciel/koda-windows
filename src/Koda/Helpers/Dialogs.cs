@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Koda.Core;
 using Microsoft.UI.Xaml;
@@ -7,6 +8,16 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
 namespace Koda.Helpers;
+
+/// <summary>What the listener chose when playlists made on this PC can move to the account.</summary>
+public enum PlaylistUploadChoice
+{
+    Upload,
+    KeepLocal,
+    Later,
+    /// <summary>Another dialog was already open; nothing was asked.</summary>
+    Unavailable,
+}
 
 /// <summary>
 /// Koda's three questions, asked the Windows way: a ContentDialog over the window,
@@ -17,19 +28,15 @@ public static class Dialogs
 {
     private static XamlRoot? Root => App.Shell?.Content?.XamlRoot;
 
-    /// <summary>Asks for a playlist name and makes it; signed in, it is a YouTube Music playlist
-    /// unless the listener clears the box. The sidebar's New Playlist opens it, a song's Add to
-    /// playlist adds the songs and stays where the listener is.</summary>
+    /// <summary>Asks for a playlist name and makes it. Signed in with library sync on, it is
+    /// created on YouTube Music; if that fails it becomes a local draft for the next upload.
+    /// Signed out, or with library sync off, it is a local draft too. The sidebar's New
+    /// Playlist opens it, a song's Add to playlist adds the songs and stays where the listener is.</summary>
     public static async Task CreatePlaylistAsync(IReadOnlyList<Song> songs)
     {
-        var canSync = App.Account.IsSignedIn && !App.Account.IsExpired && App.Settings.SyncsYouTubeLibrary;
-        var sync = new CheckBox
-        {
-            Content = "Save to YouTube Music",
-            IsChecked = canSync,
-            Visibility = canSync ? Visibility.Visible : Visibility.Collapsed,
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sync, "Save to YouTube Music");
+        var signedIn = App.Account.IsSignedIn && !App.Account.IsExpired;
+        var syncOff = !App.Settings.SyncsYouTubeLibrary;
+        var canSync = signedIn && !syncOff;
 
         var note = songs.Count == 0
             ? "Add songs to it from any song's menu."
@@ -38,16 +45,24 @@ public static class Dialogs
                 : $"The {songs.Count} songs are added to it.";
         if (canSync)
         {
-            note += " Checked, it appears in your YouTube Music library.";
+            note += " It is created on YouTube Music and syncs to your other devices.";
+        }
+        else if (syncOff)
+        {
+            note += " Library sync is off, so it stays on this PC for now.";
+        }
+        else
+        {
+            note += " It stays on this PC and can move to YouTube Music when you sign in.";
         }
 
-        var name = await AskAsync("New Playlist", "", "Create", "Name", note, canSync ? sync : null);
+        var name = await AskAsync("New Playlist", "", "Create", "Name", note);
         if (name is null)
         {
             return;
         }
 
-        if (canSync && sync.IsChecked == true)
+        if (canSync)
         {
             try
             {
@@ -60,23 +75,31 @@ public static class Dialogs
                 {
                     App.Shell?.Note($"Created “{name}” on YouTube Music.");
                 }
+
+                return;
             }
             catch (Exception error)
             {
-                App.Shell?.Note($"{Errors.Title(error)}. {Errors.Describe(error)}");
+                // Offline or refused for now: keep the work as a local draft so it can move
+                // when the account is reachable again.
+                App.WriteError($"Could not create “{name}” on YouTube Music", error);
             }
-
-            return;
         }
 
+        // A local playlist is a draft until the listener explicitly keeps it here through the
+        // offer shown when they connect; making a playlist while sync is off is not a promise
+        // to keep it out of YouTube Music forever.
         var playlist = App.Library.CreatePlaylist(name, songs);
+        App.Shell?.Note(syncOff
+            ? !signedIn
+                ? $"Created “{playlist.Name}” on this PC. Sign in and turn on library sync to move it."
+                : $"Created “{playlist.Name}” on this PC. Turn on library sync to move it."
+            : signedIn
+                ? $"Saved “{playlist.Name}” on this PC. It will move to YouTube Music when you're online."
+                : $"Created “{playlist.Name}”. It will move to YouTube Music when you sign in.");
         if (songs.Count == 0)
         {
             App.Shell?.NavigateRoot(typeof(Pages.UserPlaylistPage), playlist.Id);
-        }
-        else
-        {
-            App.Shell?.Note($"Created “{playlist.Name}”.");
         }
     }
 
@@ -176,6 +199,68 @@ public static class Dialogs
         var dialog = Build(title, message, action, close: "Cancel");
         dialog.DefaultButton = ContentDialogButton.Close;
         return await ShowAsync(dialog) == ContentDialogResult.Primary;
+    }
+
+    /// <summary>Offers to move playlists made on this PC into the account. Adding merges any
+    /// same-named owned playlist; keeping them here remembers the choice per playlist.</summary>
+    public static async Task<PlaylistUploadChoice> AskToUploadPlaylistsAsync(IReadOnlyList<UserPlaylist> drafts)
+    {
+        var caption = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
+        var secondary = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+
+        var listed = string.Join("\n", drafts.Take(5).Select(playlist => $"• {playlist.Name}"));
+        if (drafts.Count > 5)
+        {
+            listed += $"\n• and {drafts.Count - 5} more";
+        }
+
+        var panel = new StackPanel { Spacing = 10, MinWidth = 340 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = drafts.Count == 1
+                ? "One playlist made on this PC isn't on YouTube Music yet."
+                : $"{drafts.Count} playlists made on this PC aren't on YouTube Music yet.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = listed,
+            Style = caption,
+            Foreground = secondary,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Adding them puts them in your YouTube Music library. A playlist with the same name that you own gets the missing songs instead of a duplicate.",
+            Style = caption,
+            Foreground = secondary,
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var dialog = Build("Playlists on this PC", panel, "Add to YouTube Music", close: "Not now");
+        dialog.SecondaryButtonText = "Keep on This PC";
+        if (dialog.XamlRoot is null)
+        {
+            return PlaylistUploadChoice.Unavailable;
+        }
+
+        ContentDialogResult result;
+        try
+        {
+            result = await dialog.ShowAsync();
+        }
+        catch (Exception)
+        {
+            // Another dialog is up, or the window is not ready yet: leave the offer for later.
+            return PlaylistUploadChoice.Unavailable;
+        }
+
+        return result switch
+        {
+            ContentDialogResult.Primary => PlaylistUploadChoice.Upload,
+            ContentDialogResult.Secondary => PlaylistUploadChoice.KeepLocal,
+            _ => PlaylistUploadChoice.Later,
+        };
     }
 
     /// <summary>Asks for the lossless server's address and, if it signs requests, its secret.

@@ -83,6 +83,22 @@ public sealed partial class PlaylistPage : Page
         }
     }
 
+    /// <summary>A playlist made just now can take a moment to be readable. YouTube answers
+    /// the first browse with a partial page, so one quiet retry avoids showing the error and
+    /// asking the listener to press Try again for a page that is about to work.</summary>
+    private async Task<EnginePlaylist> FetchWithRetryAsync()
+    {
+        try
+        {
+            return await FetchAsync();
+        }
+        catch (MusicException error) when (error.Kind == MusicException.Reason.BadResponse)
+        {
+            await Task.Delay(900);
+            return await FetchAsync();
+        }
+    }
+
     private async Task LoadAsync()
     {
         Error.Visibility = Visibility.Collapsed;
@@ -93,7 +109,7 @@ public sealed partial class PlaylistPage : Page
         SkeletonHost.Content = skeleton;
         try
         {
-            var page = await FetchAsync();
+            var page = await FetchWithRetryAsync();
             _playlist = page;
             _rows.Clear();
             _songs.Clear();
