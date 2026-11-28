@@ -78,6 +78,7 @@
                             </ItemsPanelTemplate>
                         </GridView.ItemsPanel>
                     </GridView>
+                    <TextBlock x:Name="SongsHeading" Text="Songs" Style="{ThemeResource BodyStrongTextBlockStyle}" Visibility="Collapsed" Margin="0,6,0,0" />
                 </StackPanel>
             </ListView.Header>
         </ListView>

@@ -303,7 +303,7 @@ public sealed class Downloads : IDisposable
             else
             {
                 var held = _groups[index];
-                var songs = Distinct(held.Songs.Concat(group.Songs)).ToArray();
+                var songs = Distinct(group.Songs.Concat(held.Songs)).ToArray();
                 _groups[index] = group with
                 {
                     Songs = songs,

@@ -92,7 +92,8 @@ public class DownloadsTests
         var directory = Path.Combine(Fixtures.Scratch, $"downloads-group-{Guid.NewGuid():N}");
         var first = Song("song0000011");
         var second = Song("song0000012");
-        var group = new DownloadGroup("album:test", DownloadGroupKind.Album, "An Album", "Artist", null,
+        var art = new Artwork(new Uri("https://example.invalid/cover.jpg"));
+        var group = new DownloadGroup("album:test", DownloadGroupKind.Album, "An Album", "Artist", art,
             [first, second], DateTimeOffset.UtcNow);
         var store = new AudioStore(directory);
 
@@ -121,6 +122,7 @@ public class DownloadsTests
             (id, _) => Task.FromResult(Stream(id)), _ => Task.CompletedTask, new RangedServer());
         var reloaded = Assert.Single(reopened.Groups);
         Assert.Equal("album:test", reloaded.Id);
+        Assert.Equal(art, reloaded.Artwork);
         Assert.Single(reopened.SongsOf(reloaded));
 
         // The last song leaving drops the card with it.

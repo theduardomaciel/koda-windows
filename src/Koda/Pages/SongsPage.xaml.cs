@@ -224,6 +224,9 @@ public sealed partial class SongsPage : Page
         }
 
         DownloadsHeader.Visibility = cards.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SongsHeading.Visibility = cards.Length > 0 && _songs.Length > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private static DownloadCardItem DownloadCard(DownloadGroup group)
