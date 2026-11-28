@@ -1483,10 +1483,17 @@ public sealed partial class SettingsPage : Page
             ? lastFm.IsEnabled ? $"Connected as {lastFm.User}" : $"Connected as {lastFm.User}, scrobbling off"
             : "Not connected";
         LastFmButton.Content = lastFm.IsConnected ? "Open" : "Connect…";
+        LastFmSidebarSwitch.IsOn = App.Settings.ShowsLastFm;
         ApplySettingsSearch();
     }
 
     private void OnLastFmClick(object sender, RoutedEventArgs e) => Navigator.Go(typeof(LastFmPage));
+
+    private void OnLastFmSidebarToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loaded || LastFmSidebarSwitch.IsOn == App.Settings.ShowsLastFm) return;
+        App.Settings.Update(s => s.ShowsLastFm = LastFmSidebarSwitch.IsOn);
+    }
 
     // MARK: discord
 

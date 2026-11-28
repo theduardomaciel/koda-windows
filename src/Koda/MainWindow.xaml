@@ -282,6 +282,11 @@
                                         <FontIcon Glyph="&#xE8A9;" />
                                     </muxc:NavigationViewItem.Icon>
                                 </muxc:NavigationViewItem>
+                                <muxc:NavigationViewItem Content="Listening Stats" Tag="stats" ToolTipService.ToolTip="Listening Stats">
+                                    <muxc:NavigationViewItem.Icon>
+                                        <FontIcon Glyph="&#xE9D9;" />
+                                    </muxc:NavigationViewItem.Icon>
+                                </muxc:NavigationViewItem>
                                 <muxc:NavigationViewItem x:Name="SearchResultsItem" Content="Search Results" Tag="search" Visibility="Collapsed" ToolTipService.ToolTip="Search results">
                                     <muxc:NavigationViewItem.Icon>
                                         <FontIcon Glyph="&#xE721;" />
@@ -371,11 +376,6 @@
                                                 <FontIcon Glyph="&#xE93C;" />
                                             </muxc:NavigationViewItem.Icon>
                                         </muxc:NavigationViewItem>
-                                        <muxc:NavigationViewItem x:Name="LikedItem" Content="Liked Songs" Tag="liked" ToolTipService.ToolTip="Liked Songs">
-                                            <muxc:NavigationViewItem.Icon>
-                                                <FontIcon Glyph="&#xEB52;" />
-                                            </muxc:NavigationViewItem.Icon>
-                                        </muxc:NavigationViewItem>
                                         <muxc:NavigationViewItem Content="History" Tag="history" ToolTipService.ToolTip="Every play, by the day">
                                             <muxc:NavigationViewItem.Icon>
                                                 <FontIcon Glyph="&#xE81C;" />
@@ -391,12 +391,7 @@
                                                 <FontIcon Glyph="&#xE709;" />
                                             </muxc:NavigationViewItem.Icon>
                                         </muxc:NavigationViewItem>
-                                        <muxc:NavigationViewItem Content="Listening Stats" Tag="stats" ToolTipService.ToolTip="Listening Stats">
-                                            <muxc:NavigationViewItem.Icon>
-                                                <FontIcon Glyph="&#xE9D9;" />
-                                            </muxc:NavigationViewItem.Icon>
-                                        </muxc:NavigationViewItem>
-                                        <muxc:NavigationViewItem Content="Last.fm" Tag="lastfm" ToolTipService.ToolTip="Scrobble what you play to Last.fm">
+                                        <muxc:NavigationViewItem x:Name="LastFmItem" Content="Last.fm" Tag="lastfm" ToolTipService.ToolTip="Scrobble what you play to Last.fm">
                                             <muxc:NavigationViewItem.Icon>
                                                 <FontIcon Glyph="&#xEC05;" />
                                             </muxc:NavigationViewItem.Icon>
@@ -443,7 +438,12 @@
                                     <muxc:NavigationViewItem.MenuItems>
                                         <muxc:NavigationViewItem x:Name="AllPlaylistsItem" Content="All Playlists" Tag="playlists" ToolTipService.ToolTip="Every playlist">
                                             <muxc:NavigationViewItem.Icon>
-                                                <FontIcon Glyph="&#xE8FD;" />
+                                                <FontIcon Glyph="&#xF0E2;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem x:Name="LikedItem" Content="Liked Songs" Tag="liked" ToolTipService.ToolTip="Liked Songs">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xEB51;" />
                                             </muxc:NavigationViewItem.Icon>
                                         </muxc:NavigationViewItem>
                                     </muxc:NavigationViewItem.MenuItems>

@@ -302,6 +302,10 @@ public sealed class Settings
     /// turns videos on in Settings.</summary>
     public bool ShowsVideos { get; set; }
 
+    /// <summary>Last.fm in the sidebar. On by default; the Settings page can hide the shortcut
+    /// without disconnecting the account or stopping scrobbles.</summary>
+    public bool ShowsLastFm { get; set; } = true;
+
     /// <summary>At a video's end, the next in Up Next starts after a short countdown.</summary>
     public bool AutoplaysVideos { get; set; } = true;
 

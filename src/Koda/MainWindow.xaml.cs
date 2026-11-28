@@ -220,10 +220,12 @@ public sealed partial class MainWindow : Window
         App.Account.Changed += () => dispatch.TryEnqueue(RefreshSidebar);
         App.Account.Changed += () => dispatch.TryEnqueue(() => PromptPlaylistUploadIfNeeded());
         App.Settings.Changed += _ => dispatch.TryEnqueue(UpdateVideoSidebar);
+        App.Settings.Changed += _ => dispatch.TryEnqueue(UpdateLastFmSidebar);
         // The pane's playlists follow the library's Recent/Title order; changing that order
         // on the grid reorders the pane without waiting for a library change.
         App.Settings.Changed += _ => dispatch.TryEnqueue(RebuildPlaylists);
         UpdateVideoSidebar();
+        UpdateLastFmSidebar();
         Koda.Services.Profiles.Roster.Changed += () => dispatch.TryEnqueue(UpdateProfileChip);
         UpdateProfileChip();
         App.Settings.Changed += _ => dispatch.TryEnqueue(UpdateSidebarButton);
@@ -900,7 +902,9 @@ public sealed partial class MainWindow : Window
         }
 
         _playlistItems.Clear();
-        var at = PlaylistsSection.MenuItems.IndexOf(AllPlaylistsItem);
+        // All Playlists and Liked Songs are fixed at the top; the listener's playlists
+        // follow them.
+        var at = PlaylistsSection.MenuItems.IndexOf(LikedItem);
         at = at < 0 ? PlaylistsSection.MenuItems.Count : at + 1;
 
         var localSorted = sort == LibrarySort.Recent
@@ -2517,6 +2521,11 @@ public sealed partial class MainWindow : Window
             NavigateTo(typeof(VideoWatchPage));
         }
     }
+
+    /// <summary>The Last.fm shortcut follows the Settings switch; the page and scrobbling stay
+    /// available even when the row is hidden.</summary>
+    private void UpdateLastFmSidebar() =>
+        LastFmItem.Visibility = App.Settings.ShowsLastFm ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The videos in the sidebar follow the setting, and the account's own lists need the account.</summary>
     private void UpdateVideoSidebar()

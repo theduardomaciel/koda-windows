@@ -234,6 +234,17 @@ public class SettingsTests
     }
 
     [Fact]
+    public void LastFmInTheSidebarDefaultsOnAndIsRemembered()
+    {
+        Assert.True(new Settings().ShowsLastFm);
+
+        var file = Path.Combine(Fixtures.Scratch, $"settings-lastfm-sidebar-{Guid.NewGuid():N}.json");
+        File.WriteAllText(file, """{ "showsLastFm": false }""");
+
+        Assert.False(Settings.Load(file).ShowsLastFm);
+    }
+
+    [Fact]
     public void TheSidebarSectionsStartExpandedAndAreRemembered()
     {
         var defaults = new Settings();
