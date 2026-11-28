@@ -86,6 +86,20 @@ public sealed class DownloadButton : Button
         var (downloaded, _) = App.Downloads.CountsOf(_songs);
         var partial = downloaded > 0 && downloaded < _songs.Count;
         IsEnabled = _songs.Count > 0;
+
+        // A collection whole on this PC but never recorded as a card, from before cards
+        // existed: the page knows its full song list, so remember it now. A playlist whose
+        // rest still loads (AllSongs) is left to Download, which fetches it whole.
+        if (state.Phase == Downloads.Phase.Downloaded
+            && AllSongs is null
+            && GroupId is { Length: > 0 } id
+            && App.Downloads.Group(id) is null)
+        {
+            App.Downloads.Remember(new DownloadGroup(id, GroupKind,
+                string.IsNullOrEmpty(Title) ? "Downloaded" : Title,
+                GroupSubtitle, GroupArtwork, [.. _songs], DateTimeOffset.UtcNow));
+        }
+
         string text;
         string glyph;
         string help;

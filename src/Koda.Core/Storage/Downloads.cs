@@ -188,6 +188,16 @@ public sealed class Downloads : IDisposable
         return total;
     }
 
+    /// <summary>Keep a collection already downloaded whole as a card, without fetching anything.
+    /// An album or playlist page knows its full song list, so downloads made before cards
+    /// existed gain theirs when the page is opened.</summary>
+    public void Remember(DownloadGroup group)
+    {
+        if (group.Songs.Length == 0) return;
+        AddToGroup(group);
+        RaiseChanged();
+    }
+
     private readonly Dictionary<string, string> _losslessFiles = [];
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
 

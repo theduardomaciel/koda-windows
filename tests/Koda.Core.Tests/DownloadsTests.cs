@@ -154,6 +154,26 @@ public class DownloadsTests
     }
 
     [Fact]
+    public async Task AnAlreadyDownloadedCollectionCanBeRememberedLater()
+    {
+        var store = new AudioStore(Path.Combine(Fixtures.Scratch, $"downloads-remember-{Guid.NewGuid():N}"));
+        using var downloads = new Downloads(store, (id, _) => Task.FromResult(Stream(id)), _ => Task.CompletedTask, new RangedServer());
+        var song = Song("song0000016");
+
+        downloads.Download([song]);
+        await WaitAsync(() => downloads.StateOf(song).Phase == Downloads.Phase.Downloaded);
+        Assert.Empty(downloads.Groups);
+
+        downloads.Remember(new DownloadGroup("album:late", DownloadGroupKind.Album, "Late Album", "Artist",
+            null, [song], DateTimeOffset.UtcNow));
+
+        var held = Assert.Single(downloads.Groups);
+        Assert.Equal("album:late", held.Id);
+        Assert.Equal([song.Id], held.Songs.Select(s => s.Id));
+        Assert.Equal(Downloads.Phase.Downloaded, downloads.StateOf(held.Songs).Phase);
+    }
+
+    [Fact]
     public async Task ASongDownloadedOnItsOwnHasNoCollectionCard()
     {
         var store = new AudioStore(Path.Combine(Fixtures.Scratch, $"downloads-loose-{Guid.NewGuid():N}"));
