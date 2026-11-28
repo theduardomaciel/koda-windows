@@ -144,8 +144,13 @@ public static class SongMenu
                 App.Downloads.Remove([song]);
                 App.Shell?.Note($"Removed “{song.Title}” from downloads.");
             }),
-            Koda.Core.Storage.Downloads.Phase.None => Item("Download", "", () =>
+            Koda.Core.Storage.Downloads.Phase.None => Item("Download", "", async () =>
             {
+                if (!await DownloadSpace.ConfirmAsync($"“{song.Title}”"))
+                {
+                    return;
+                }
+
                 App.Downloads.Download([song]);
                 App.Shell?.Note($"Downloading “{song.Title}”.");
             }),

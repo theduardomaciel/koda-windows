@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Koda.Core;
+using Koda.Core.Storage;
 using Microsoft.UI.Xaml;
 
 namespace Koda.Helpers;
@@ -235,9 +236,23 @@ public sealed record ShelfView(string Title, string? Strapline, CardItem[] Cards
     public static ShelfView Of(string title, IEnumerable<MusicItem> items) => new(title, null, [.. items.Select(CardItem.From)]);
 }
 
-/// <summary>A numbered track row (album and playlist tables).</summary>
-public sealed record TrackRow(int Number, Song Song)
+/// <summary>A downloaded album or playlist on the Downloads shelf: what it is, and how much of
+/// it is here. The covers are its own; a song's card is not drawn here.</summary>
+public sealed record DownloadCardItem(
+    DownloadGroup Group,
+    string Title,
+    string Subtitle,
+    string Status,
+    Artwork? Artwork,
+    bool IsComplete,
+    bool HasProgress,
+    double Progress)
 {
+    public override string ToString() => $"{Title}. {Subtitle}. {Status}.";
+}
+
+/// <summary>A numbered track row (album and playlist tables).</summary>
+public sealed record TrackRow(int Number, Song Song){
     public string Title => Song.Title;
     public string ArtistLine => Song.ArtistLine;
     public string AlbumTitle => Song.Album?.Title ?? "";

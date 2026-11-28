@@ -86,6 +86,107 @@ public class DownloadsTests
         Assert.Equal(Downloads.Phase.Downloaded, downloads.StateOf(song).Phase);
     }
 
+    [Fact]
+    public async Task ACollectionIsKeptAsACardAroundItsSongs()
+    {
+        var directory = Path.Combine(Fixtures.Scratch, $"downloads-group-{Guid.NewGuid():N}");
+        var first = Song("song0000011");
+        var second = Song("song0000012");
+        var art = new Artwork(new Uri("https://example.invalid/cover.jpg"));
+        var group = new DownloadGroup("album:test", DownloadGroupKind.Album, "An Album", "Artist", art,
+            [first, second], DateTimeOffset.UtcNow);
+        var store = new AudioStore(directory);
+
+        using (var downloads = new Downloads(store,
+                   (id, _) => Task.FromResult(Stream(id)), _ => Task.CompletedTask, new RangedServer()))
+        {
+            downloads.Download([first, second], group);
+            await WaitAsync(() => downloads.StateOf([first, second]).Phase == Downloads.Phase.Downloaded);
+
+            var held = Assert.Single(downloads.Groups);
+            Assert.Equal("album:test", held.Id);
+            Assert.Equal("An Album", held.Title);
+            Assert.Equal(2, held.Songs.Length);
+            Assert.Equal(Downloads.Phase.Downloaded, downloads.StateOf(held.Songs).Phase);
+
+            // One song leaving keeps the card: its count says what is still here, and the group
+            // still remembers the whole collection for "Download rest".
+            downloads.Remove([first]);
+            var left = Assert.Single(downloads.Groups);
+            Assert.Single(downloads.SongsOf(left));
+            Assert.Equal(2, left.Songs.Length);
+        }
+
+        store.Flush();
+        using var reopened = new Downloads(new AudioStore(directory),
+            (id, _) => Task.FromResult(Stream(id)), _ => Task.CompletedTask, new RangedServer());
+        var reloaded = Assert.Single(reopened.Groups);
+        Assert.Equal("album:test", reloaded.Id);
+        Assert.Equal(art, reloaded.Artwork);
+        Assert.Single(reopened.SongsOf(reloaded));
+
+        // The last song leaving drops the card with it.
+        reopened.Remove(reloaded.Songs);
+        Assert.Empty(reopened.Groups);
+    }
+
+    [Fact]
+    public async Task RedownloadingACollectionKeepsItAndItsOrder()
+    {
+        var store = new AudioStore(Path.Combine(Fixtures.Scratch, $"downloads-merge-{Guid.NewGuid():N}"));
+        using var downloads = new Downloads(store,
+            (id, _) => Task.FromResult(Stream(id)), _ => Task.CompletedTask, new RangedServer());
+        var first = Song("song0000014");
+        var second = Song("song0000015");
+        var group = new DownloadGroup("playlist:test", DownloadGroupKind.Playlist, "A Playlist", "Maker",
+            null, [first, second], DateTimeOffset.UtcNow);
+
+        downloads.Download([first, second], group);
+        await WaitAsync(() => downloads.StateOf([first, second]).Phase == Downloads.Phase.Downloaded);
+        downloads.Remove([first]);
+
+        downloads.Download([second, first], group with { Songs = [second, first] });
+        await WaitAsync(() => downloads.StateOf(first).Phase == Downloads.Phase.Downloaded);
+
+        var held = Assert.Single(downloads.Groups);
+        Assert.Equal([second.Id, first.Id], held.Songs.Select(song => song.Id));
+        Assert.Equal(Downloads.Phase.Downloaded, downloads.StateOf(held.Songs).Phase);
+    }
+
+    [Fact]
+    public async Task AnAlreadyDownloadedCollectionCanBeRememberedLater()
+    {
+        var store = new AudioStore(Path.Combine(Fixtures.Scratch, $"downloads-remember-{Guid.NewGuid():N}"));
+        using var downloads = new Downloads(store, (id, _) => Task.FromResult(Stream(id)), _ => Task.CompletedTask, new RangedServer());
+        var song = Song("song0000016");
+
+        downloads.Download([song]);
+        await WaitAsync(() => downloads.StateOf(song).Phase == Downloads.Phase.Downloaded);
+        Assert.Empty(downloads.Groups);
+
+        downloads.Remember(new DownloadGroup("album:late", DownloadGroupKind.Album, "Late Album", "Artist",
+            null, [song], DateTimeOffset.UtcNow));
+
+        var held = Assert.Single(downloads.Groups);
+        Assert.Equal("album:late", held.Id);
+        Assert.Equal([song.Id], held.Songs.Select(s => s.Id));
+        Assert.Equal(Downloads.Phase.Downloaded, downloads.StateOf(held.Songs).Phase);
+    }
+
+    [Fact]
+    public async Task ASongDownloadedOnItsOwnHasNoCollectionCard()
+    {
+        var store = new AudioStore(Path.Combine(Fixtures.Scratch, $"downloads-loose-{Guid.NewGuid():N}"));
+        using var downloads = new Downloads(store, (id, _) => Task.FromResult(Stream(id)), _ => Task.CompletedTask, new RangedServer());
+        var song = Song("song0000013");
+
+        downloads.Download([song]);
+        await WaitAsync(() => downloads.StateOf(song).Phase == Downloads.Phase.Downloaded);
+
+        Assert.Empty(downloads.Groups);
+        Assert.Empty(downloads.GroupedSongIds);
+    }
+
     private static async Task WaitAsync(Func<bool> done)
     {
         for (var i = 0; i < 250 && !done(); i++) await Task.Delay(20);

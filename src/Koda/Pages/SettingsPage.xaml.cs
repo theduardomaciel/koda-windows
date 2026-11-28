@@ -62,6 +62,7 @@ public sealed partial class SettingsPage : Page
         Koda.Playback.VideoPlaybackService.Instance.Changed += OnVideoChanged;
         App.Library.Changed += OnLibraryChanged;
         App.Downloads.Changed += OnDownloadsChanged;
+        App.AudioStore.Changed += OnAudioStoreChanged;
         App.LastFm.Changed += OnLastFmChanged;
         App.Discord.Changed += OnDiscordChanged;
         App.Account.Changed += OnAccountChanged;
@@ -75,6 +76,7 @@ public sealed partial class SettingsPage : Page
         Koda.Playback.VideoPlaybackService.Instance.Changed -= OnVideoChanged;
         App.Library.Changed -= OnLibraryChanged;
         App.Downloads.Changed -= OnDownloadsChanged;
+        App.AudioStore.Changed -= OnAudioStoreChanged;
         App.LastFm.Changed -= OnLastFmChanged;
         App.Discord.Changed -= OnDiscordChanged;
         App.Account.Changed -= OnAccountChanged;
@@ -87,6 +89,8 @@ public sealed partial class SettingsPage : Page
     private void OnLibraryChanged() => DispatcherQueue.TryEnqueue(RefreshSuggestLess);
 
     private void OnDownloadsChanged() => DispatcherQueue.TryEnqueue(RefreshDownloads);
+
+    private void OnAudioStoreChanged() => DispatcherQueue.TryEnqueue(RefreshStorage);
 
     private void OnLastFmChanged() => DispatcherQueue.TryEnqueue(RefreshLastFm);
 
@@ -1333,11 +1337,25 @@ public sealed partial class SettingsPage : Page
         Notice("The listening cache is empty.");
     }
 
+    private void OnClearCoverCacheClick(object sender, RoutedEventArgs e)
+    {
+        ArtCache.Clear(keepDownloads: true);
+        RefreshStorage();
+        Notice("The cover cache is clear; downloaded collections keep their covers.");
+    }
+
     /// <summary>What is kept on disk, said plainly.</summary>
     private void RefreshStorage()
     {
         var limit = (long)App.Settings.CacheLimit;
         CacheSizeText.Text = $"{Size(App.AudioStore.CacheBytes)} of {Size(limit)} used.";
+        var (coverBytes, covers) = ArtCache.Usage();
+        CoverCacheText.Text = covers == 0
+            ? "Covers you see are kept for offline use. Download covers stay when you clear."
+            : $"{Size(coverBytes)} for {Format.Count(covers)} covers. Download covers stay when you clear.";
+        FreeSpaceText.Text = DownloadSpace.Info() is { } drive
+            ? $"{Size(drive.Free)} free of {Size(drive.Total)} ({drive.Name}). Downloads and the listening cache share this drive."
+            : "The free space on this PC could not be read.";
         ApplySettingsSearch();
     }
 
@@ -1532,6 +1550,7 @@ public sealed partial class SettingsPage : Page
             ? "Downloaded songs play without a connection and stay until you remove them."
             : $"{Format.Songs(count)} · {Format.Bytes(App.Downloads.Bytes)}. They play without a connection and stay until you remove them.";
         RemoveDownloadsButton.IsEnabled = count > 0;
+        RefreshStorage();
         ApplySettingsSearch();
     }
 

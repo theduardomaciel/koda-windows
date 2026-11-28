@@ -175,6 +175,33 @@
                 </StackPanel>
             </DataTemplate>
 
+            <!-- A downloaded album or playlist: its cover, and whether it is here whole. -->
+            <DataTemplate x:Key="DownloadCardTemplate">
+                <StackPanel Width="160" Spacing="2">
+                    <Border Width="160" Height="160" CornerRadius="{StaticResource CoverRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" Margin="0,0,0,6">
+                        <Grid>
+                            <FontIcon Glyph="&#xE93C;" FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                            <Image helpers:Art.Pixels="160" helpers:Art.Source="{Binding Artwork}" Stretch="UniformToFill" />
+                            <Border
+                                Width="26" Height="26" Margin="8" CornerRadius="13"
+                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                Visibility="{Binding IsComplete, Converter={StaticResource BoolToVisibility}}">
+                                <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                            </Border>
+                            <ProgressBar
+                                Height="3" Minimum="0" Maximum="1"
+                                VerticalAlignment="Bottom"
+                                Value="{Binding Progress}"
+                                Visibility="{Binding HasProgress, Converter={StaticResource BoolToVisibility}}" />
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="{Binding Title}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock Text="{Binding Subtitle}" ToolTipService.ToolTip="{Binding Subtitle}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock Text="{Binding Status}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                </StackPanel>
+            </DataTemplate>
+
             <DataTemplate x:Key="RoundCardTemplate">
                 <StackPanel Width="160" Spacing="2">
                     <Border Width="160" Height="160" CornerRadius="80" Background="{ThemeResource SubtleFillColorSecondaryBrush}" Margin="0,0,0,6">

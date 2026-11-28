@@ -460,6 +460,28 @@ public sealed class Library
         else s.Playlists.Insert(0, playlist);
     });
 
+    /// <summary>A playlist page has the account's current cover, which can differ from the one
+    /// saved in the library (a signed Studio link that has since expired). Keep the new image
+    /// for the grid without touching the playlist's name, subtitle or place.</summary>
+    public void RefreshPlaylistArtwork(string id, Artwork? artwork)
+    {
+        if (artwork is null) return;
+        lock (_lock)
+        {
+            var current = _s.Playlists.Find(p => p.Id == id);
+            if (current is null || current.Artwork == artwork) return;
+        }
+
+        Edit(s =>
+        {
+            var index = s.Playlists.FindIndex(p => p.Id == id);
+            if (index >= 0 && s.Playlists[index].Artwork != artwork)
+            {
+                s.Playlists[index] = s.Playlists[index] with { Artwork = artwork };
+            }
+        });
+    }
+
     /// <summary>Forget a playlist from the library, for one deleted on the account.</summary>
     public void RemovePlaylist(string id) => Edit(s => s.Playlists.RemoveAll(p => p.Id == id));
 
@@ -479,9 +501,12 @@ public sealed class Library
         IReadOnlyList<PlaylistSummary> playlists, IReadOnlyList<ArtistSummary> artists) => EditQuietly(s =>
     {
         s.Liked = Merged(liked, s.Liked, song => song.Id);
-        s.Albums = Merged(albums, s.Albums, album => album.Id);
-        s.Playlists = Merged(playlists, s.Playlists, playlist => playlist.Id);
-        s.Artists = Merged(artists, s.Artists, artist => artist.Id);
+        s.Albums = MergedWithArtwork(albums, s.Albums, album => album.Id, album => album.Artwork,
+            (album, artwork) => album with { Artwork = artwork });
+        s.Playlists = MergedWithArtwork(playlists, s.Playlists, playlist => playlist.Id, playlist => playlist.Artwork,
+            (playlist, artwork) => playlist with { Artwork = artwork });
+        s.Artists = MergedWithArtwork(artists, s.Artists, artist => artist.Id, artist => artist.Artwork,
+            (artist, artwork) => artist with { Artwork = artwork });
     });
 
     /// <summary>
@@ -510,6 +535,27 @@ public sealed class Library
         var result = incoming.Where(item => !known.Contains(id(item))).ToList();
         result.AddRange(list);
         return result;
+    }
+
+    /// <summary>The merge above, with a known collection's cover taken from the account's current
+    /// answer. Only the image changes: a title, subtitle or order kept here stays.</summary>
+    private static List<T> MergedWithArtwork<T>(IReadOnlyList<T> incoming, List<T> list, Func<T, string> id,
+        Func<T, Artwork?> artworkOf, Func<T, Artwork, T> withArtwork)
+    {
+        var merged = Merged(incoming, list, id);
+        var fresh = new Dictionary<string, T>(StringComparer.Ordinal);
+        foreach (var item in incoming) fresh.TryAdd(id(item), item);
+        for (var i = 0; i < merged.Count; i++)
+        {
+            if (fresh.TryGetValue(id(merged[i]), out var current)
+                && artworkOf(current) is { } artwork
+                && artworkOf(merged[i]) != artwork)
+            {
+                merged[i] = withArtwork(merged[i], artwork);
+            }
+        }
+
+        return merged;
     }
 
     /// <summary>

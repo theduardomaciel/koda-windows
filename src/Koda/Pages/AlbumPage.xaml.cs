@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Koda.Core;
+using Koda.Core.Storage;
 using Koda.Helpers;
 using Koda.Playback;
 using Koda.Services;
@@ -90,6 +91,10 @@ public sealed partial class AlbumPage : Page
 
         _songs = page.Songs;
         DownloadButton.Title = album.Title;
+        DownloadButton.GroupId = $"album:{album.Id}";
+        DownloadButton.GroupKind = DownloadGroupKind.Album;
+        DownloadButton.GroupSubtitle = album.ArtistLine;
+        DownloadButton.GroupArtwork = album.Artwork;
         DownloadButton.Songs = page.Songs;
         var rows = page.Songs.Select((s, i) => new TrackRow(i + 1, s)).ToArray();
         Tracks.ItemsSource = rows;

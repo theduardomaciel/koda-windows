@@ -56,7 +56,33 @@
             IsItemClickEnabled="True"
             ItemClick="OnSongClick"
             ItemContainerStyle="{StaticResource CatalogRowStyle}"
-            ItemTemplate="{StaticResource SongRowTemplate}" />
+            ItemTemplate="{StaticResource SongRowTemplate}">
+            <ListView.Header>
+                <StackPanel x:Name="DownloadsHeader" Padding="12,0,12,16" Spacing="10" Visibility="Collapsed">
+                    <TextBlock Text="Playlists and albums" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                    <GridView
+                        x:Name="DownloadCollections"
+                        Padding="0"
+                        SelectionMode="None"
+                        IsItemClickEnabled="True"
+                        ItemClick="OnCollectionClick"
+                        ItemTemplate="{StaticResource DownloadCardTemplate}"
+                        ItemContainerStyle="{StaticResource LibraryCardItemStyle}"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                        ScrollViewer.HorizontalScrollMode="Disabled"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        Margin="-8,0,0,0">
+                        <GridView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsWrapGrid Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </GridView.ItemsPanel>
+                    </GridView>
+                    <TextBlock x:Name="SongsHeading" Text="Songs" Style="{ThemeResource BodyStrongTextBlockStyle}" Visibility="Collapsed" Margin="0,6,0,0" />
+                </StackPanel>
+            </ListView.Header>
+        </ListView>
 
         <controls:ErrorState x:Name="Empty" Grid.Row="1" Visibility="Collapsed" />
     </Grid>

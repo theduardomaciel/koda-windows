@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Koda.Core;
+using Koda.Core.Storage;
 using Koda.Helpers;
 using Koda.Playback;
 using Koda.Services;
@@ -142,11 +143,23 @@ public sealed partial class PlaylistPage : Page
         Description.Text = page.Description ?? "";
         Description.Visibility = page.Description is null ? Visibility.Collapsed : Visibility.Visible;
         DownloadButton.Title = page.Playlist.Title;
+        DownloadButton.GroupId = $"yt:{page.Playlist.Id}";
+        DownloadButton.GroupKind = DownloadGroupKind.Playlist;
+        DownloadButton.GroupSubtitle = page.Author ?? page.Playlist.Subtitle;
+        DownloadButton.GroupArtwork = page.Playlist.Artwork;
+        // A long playlist arrives in pages; Download fetches the rest first. Only once the
+        // whole list is here can the button remember an already downloaded playlist as a card.
+        DownloadButton.AllSongs = _continuation is null ? null : AllSongsAsync;
         DownloadButton.Songs = _songs.ToArray();
-        // A long playlist arrives in pages; Download fetches the rest first.
-        DownloadButton.AllSongs = AllSongsAsync;
         UpdateSave();
         UpdateMore();
+
+        // The library's saved summary can carry a signed Studio cover whose token has expired;
+        // this page was just given the account's current one. Keep it for the grid.
+        if (App.Library.IsSavedPlaylist(page.Playlist.Id))
+        {
+            App.Library.RefreshPlaylistArtwork(page.Playlist.Id, page.Playlist.Artwork);
+        }
     }
 
     private void Append(IEnumerable<Song> songs)
@@ -188,6 +201,10 @@ public sealed partial class PlaylistPage : Page
             var more = await EngineHost.Music.PlaylistMoreAsync(token);
             Append(more.Songs);
             _continuation = more.Continuation;
+            // The final page makes the collection whole: the button can now offer to fetch
+            // nothing and remember the playlist as downloaded.
+            DownloadButton.AllSongs = more.Continuation is null ? null : AllSongsAsync;
+            DownloadButton.Songs = _songs.ToArray();
         }
         catch (Exception)
         {

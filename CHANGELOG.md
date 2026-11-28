@@ -4,6 +4,21 @@ What changed in each release of Koda for Windows, newest first.
 
 ## Unreleased
 
+- **Covers that stay.** Cover art is kept on disk, up to about 200 MB, and drawn from there
+  when the network is slow or absent. Downloaded albums and playlists keep their covers when
+  the cache is cleared, and Settings → Storage shows how much the covers take.
+- **Playlist covers repair themselves.** A saved playlist whose cover came from an expired
+  YouTube Studio link takes the fresh one from its page and from account sync, instead of
+  staying blank in the Playlists grid.
+- **Downloads knows what it holds.** Albums and playlists downloaded whole appear as cards
+  above the loose songs, each saying whether it is here whole or how much is left. A card
+  opens that collection's own view, which works without a connection; Download on a partly
+  downloaded collection fetches the rest.
+- **Ready Offline only offline.** The sidebar keeps Ready Offline out of sight while this PC
+  has a connection, and brings it back when it does not.
+- **Know the room left.** Settings shows the free space on the drive that holds downloads and
+  the listening cache, and a download that would fill the drive asks first, or does not start
+  when there is almost nothing left.
 - **No lyrics, said plainly.** An instrumental no longer shows the Chinese notice some
   providers send ("此歌曲为没有填词的纯音乐，请您欣赏"); it shows that the song has no
   lyrics, and a notice kept from before is dropped.

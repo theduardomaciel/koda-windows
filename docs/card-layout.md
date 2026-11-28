@@ -226,6 +226,11 @@ original available width, add right padding equal to twice the horizontal
 padding increase (`4` here; from `6` to `8`). The current `LibraryGridPage` uses
 `Margin="-8,0"` and `Padding="0,0,4,28"`.
 
+The Downloads shelf (`SongsPage.xaml`) follows the same rule inside the song
+list's header: its `GridView` uses `Margin="-8,0,0,0"` so the first cover sits on
+the "Playlists and albums" heading's edge, while its hover fill extends 8 px
+into the left inset.
+
 When the vertical item padding changes from `6` to `10`, the first cover moves
 down `4 px`. Reduce the page `RowSpacing` by the same amount (`14` to `10`) to
 keep the first row where it was.

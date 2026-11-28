@@ -1299,8 +1299,8 @@
                 </Grid>
             </Border>
 
-            <!-- Listening cache -->
-            <TextBlock Text="Listening cache" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,20,0,8" Tag="section" />
+            <!-- Storage: what downloads and the listening cache take, and what the drive has left. -->
+            <TextBlock Text="Storage" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,20,0,8" Tag="section" />
             <Border Style="{StaticResource SettingsCard}">
                 <StackPanel>
                     <Grid Style="{StaticResource SettingsRow}">
@@ -1339,6 +1339,33 @@
                                 TextWrapping="Wrap" />
                         </StackPanel>
                         <Button Grid.Column="1" VerticalAlignment="Center" Content="Clear" Click="OnClearCacheClick" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsDivider}" />
+                    <Grid Style="{StaticResource SettingsRow}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="Cover art" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <TextBlock
+                                x:Name="CoverCacheText"
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Clear" Click="OnClearCoverCacheClick" AutomationProperties.Name="Clear cover cache" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsDivider}" />
+                    <Grid Style="{StaticResource SettingsRow}">
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="This PC" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <TextBlock
+                                x:Name="FreeSpaceText"
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
                     </Grid>
                 </StackPanel>
             </Border>

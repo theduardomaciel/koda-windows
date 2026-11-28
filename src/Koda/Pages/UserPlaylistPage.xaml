@@ -13,7 +13,7 @@
             IsItemClickEnabled="True"
             ItemClick="OnTrackClick"
             ItemContainerStyle="{StaticResource CatalogRowStyle}"
-            ItemTemplate="{StaticResource AlbumTrackRowTemplate}">
+            ItemTemplate="{StaticResource TrackRowTemplate}">
             <ListView.Header>
                 <StackPanel Padding="12,16,12,16" Spacing="20">
                     <Grid ColumnSpacing="24">

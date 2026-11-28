@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 
 namespace Koda.Core.Storage;
 
@@ -43,7 +44,9 @@ public sealed class Downloads : IDisposable
     private readonly Func<string, Task> _streamFailed;
     private readonly HttpClient _http;
     private readonly object _lock = new();
+    private readonly object _groupSave = new();
     private readonly List<Song> _songs = [];
+    private readonly List<DownloadGroup> _groups = [];
     private readonly Dictionary<string, State> _states = [];
     private readonly List<string> _queue = [];
     private readonly Dictionary<string, CancellationTokenSource> _running = [];
@@ -52,8 +55,12 @@ public sealed class Downloads : IDisposable
     /// <summary>A song's state or the list of downloads changed.</summary>
     public event Action? Changed;
 
+    /// <summary>A download stopped for good and the listener should be told why.</summary>
+    public event Action<string>? Problem;
+
     /// <summary>Where each lossless song's FLAC file is, by song id.</summary>
     private readonly string _losslessIndexFile = Path.Combine(DataPaths.FlacDirectory, "index.json");
+    private readonly string _groupsFile;
     private readonly SemaphoreSlim _losslessSlots = new(Parallel);
 
     /// <param name="resolve">The song's stream (YouTubeMusic.StreamAsync).</param>
@@ -65,6 +72,7 @@ public sealed class Downloads : IDisposable
         _store = store;
         _resolve = resolve;
         _streamFailed = streamFailed;
+        _groupsFile = Path.Combine(store.StoreDirectory, "downloads.json");
         _http = new HttpClient(handler ?? new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.None })
         {
             Timeout = TimeSpan.FromSeconds(60),
@@ -93,6 +101,8 @@ public sealed class Downloads : IDisposable
             }
         }
         catch { }
+
+        LoadGroups();
     }
 
     private void SaveLosslessIndex()
@@ -119,6 +129,90 @@ public sealed class Downloads : IDisposable
 
     /// <summary>Downloaded songs and those on their way, most recently added first.</summary>
     public Song[] Songs { get { lock (_lock) return [.. _songs]; } }
+
+    /// <summary>Downloaded albums and playlists, most recently downloaded first.</summary>
+    public DownloadGroup[] Groups
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _groups.OrderByDescending(g => g.Added)];
+            }
+        }
+    }
+
+    public DownloadGroup? Group(string id)
+    {
+        lock (_lock) return _groups.FirstOrDefault(g => g.Id == id);
+    }
+
+    /// <summary>The songs of a collection that are still here, downloaded or on their way.</summary>
+    public Song[] SongsOf(DownloadGroup group)
+    {
+        lock (_lock) return [.. group.Songs.Where(s => _states.ContainsKey(s.Id))];
+    }
+
+    /// <summary>The songs that belong to a downloaded collection, for keeping them out of the
+    /// page's standalone song list.</summary>
+    public HashSet<string> GroupedSongIds
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _groups.SelectMany(g => g.Songs).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+            }
+        }
+    }
+
+    /// <summary>The room these songs take here, downloads' FLAC files included.</summary>
+    public long BytesOf(IEnumerable<Song> songs)
+    {
+        var total = 0L;
+        foreach (var song in songs)
+        {
+            total += _store.GetEntry(song.Id)?.Bytes ?? 0;
+            string? path;
+            lock (_lock)
+            {
+                _losslessFiles.TryGetValue(song.Id, out path);
+            }
+
+            if (path is not null)
+            {
+                try { total += new FileInfo(path).Length; } catch { }
+            }
+        }
+
+        return total;
+    }
+
+    /// <summary>Keep a collection already downloaded whole as a card, without fetching anything.
+    /// An album or playlist page knows its full song list, so downloads made before cards
+    /// existed gain theirs when the page is opened.</summary>
+    public void Remember(DownloadGroup group)
+    {
+        if (group.Songs.Length == 0) return;
+        AddToGroup(group);
+        RaiseChanged();
+    }
+
+    /// <summary>Keep the cover a collection's page just returned. A saved playlist can carry an
+    /// expired signed link; the page's fresh image replaces it for the card and its offline view.</summary>
+    public void RefreshGroupArtwork(string id, Artwork? artwork)
+    {
+        if (artwork is null) return;
+        lock (_lock)
+        {
+            var index = _groups.FindIndex(g => g.Id == id);
+            if (index < 0 || _groups[index].Artwork == artwork) return;
+            _groups[index] = _groups[index] with { Artwork = artwork };
+        }
+
+        SaveGroups();
+        RaiseChanged();
+    }
 
     private readonly Dictionary<string, string> _losslessFiles = [];
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
@@ -177,12 +271,44 @@ public sealed class Downloads : IDisposable
         return onTheWay ? new State(Phase.Downloading, here / songs.Count) : State.None;
     }
 
+    /// <summary>How many of these songs are here whole, and how many are still on their way.</summary>
+    public (int Downloaded, int OnTheWay) CountsOf(IReadOnlyCollection<Song> songs)
+    {
+        var downloaded = 0;
+        var onTheWay = 0;
+        lock (_lock)
+        {
+            foreach (var song in songs)
+            {
+                switch (_states.GetValueOrDefault(song.Id, State.None).Phase)
+                {
+                    case Phase.Downloaded:
+                        downloaded++;
+                        break;
+                    case Phase.Waiting:
+                    case Phase.Downloading:
+                        onTheWay++;
+                        break;
+                }
+            }
+        }
+
+        return (downloaded, onTheWay);
+    }
+
     // MARK: Changing
 
-    public void Download(IEnumerable<Song> songs)
+    public void Download(IEnumerable<Song> songs, DownloadGroup? group = null)
     {
-        var fresh = songs.ToArray();
+        var fresh = Distinct(songs);
         if (fresh.Length == 0) return;
+
+        // The collection is remembered at once, even when every song is already here: the
+        // Downloads page shows it as an album or playlist, not only as loose songs.
+        if (group is not null)
+        {
+            AddToGroup(group with { Songs = fresh });
+        }
 
         // Lossless download from the listener's server when they have set one up.
         if (Settings.Current.UsesLosslessServer)
@@ -196,8 +322,7 @@ public sealed class Downloads : IDisposable
 
         lock (_lock)
         {
-            var seen = new HashSet<string>();
-            var newSongs = fresh.Where(s => _states.GetValueOrDefault(s.Id, State.None).Phase == Phase.None && seen.Add(s.Id)).ToArray();
+            var newSongs = fresh.Where(s => _states.GetValueOrDefault(s.Id, State.None).Phase == Phase.None).ToArray();
             if (newSongs.Length == 0) return;
             _store.MarkDownloaded(newSongs, DateTimeOffset.UtcNow);
             foreach (var song in newSongs) _states[song.Id] = State.Waiting;
@@ -207,6 +332,102 @@ public sealed class Downloads : IDisposable
         }
 
         RaiseChanged();
+    }
+
+    /// <summary>Songs in the order asked, one of each.</summary>
+    private static Song[] Distinct(IEnumerable<Song> songs)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return [.. songs.Where(song => seen.Add(song.Id))];
+    }
+
+    /// <summary>Record or update the collection a download belongs to, songs in their order.</summary>
+    private void AddToGroup(DownloadGroup group)
+    {
+        lock (_lock)
+        {
+            var index = _groups.FindIndex(g => g.Id == group.Id);
+            if (index < 0)
+            {
+                _groups.Add(group with { Added = DateTimeOffset.UtcNow });
+            }
+            else
+            {
+                var held = _groups[index];
+                var songs = Distinct(group.Songs.Concat(held.Songs)).ToArray();
+                _groups[index] = group with
+                {
+                    Songs = songs,
+                    Added = held.Added,
+                    Subtitle = group.Subtitle ?? held.Subtitle,
+                    Artwork = group.Artwork ?? held.Artwork,
+                };
+            }
+        }
+
+        SaveGroups();
+    }
+
+    // MARK: Groups on disk
+
+    /// <summary>Restore the albums and playlists the last session downloaded. A group whose
+    /// songs have all gone is dropped; the audio store is the truth about what is here.</summary>
+    private void LoadGroups()
+    {
+        try
+        {
+            if (!File.Exists(_groupsFile))
+            {
+                return;
+            }
+
+            var groups = JsonSerializer.Deserialize<DownloadGroup[]>(File.ReadAllText(_groupsFile));
+            if (groups is null)
+            {
+                return;
+            }
+
+            lock (_lock)
+            {
+                _groups.AddRange(groups.Where(g =>
+                    !string.IsNullOrEmpty(g.Id) && g.Songs is { Length: > 0 }));
+                PruneGroups();
+            }
+        }
+        catch
+        {
+            // A damaged group index costs the cards, never the downloads themselves.
+        }
+    }
+
+    /// <summary>Called with the lock held: drop collections whose every song has left.</summary>
+    private bool PruneGroups() =>
+        _groups.RemoveAll(g => !g.Songs.Any(s => _states.ContainsKey(s.Id))) > 0;
+
+    /// <summary>Write the groups now: the file is small and their order matters.</summary>
+    private void SaveGroups()
+    {
+        DownloadGroup[] groups;
+        lock (_lock)
+        {
+            groups = [.. _groups];
+        }
+
+        lock (_groupSave)
+        {
+            try
+            {
+                var directory = Path.GetDirectoryName(_groupsFile);
+                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+                var temp = $"{_groupsFile}.{Environment.ProcessId}.tmp";
+                File.WriteAllText(temp, JsonSerializer.Serialize(groups));
+                File.Move(temp, _groupsFile, overwrite: true);
+            }
+            catch
+            {
+                // The previous good file persists; downloads do not depend on it.
+            }
+        }
     }
 
     private async Task DownloadLosslessAsync(Song song)
@@ -297,10 +518,14 @@ public sealed class Downloads : IDisposable
         {
             // Removed while downloading: Remove() has already let go of the song.
         }
-        catch (Exception)
+        catch (Exception error)
         {
             // The server refused, or the file did not arrive whole: the song is not downloaded.
             Forget(song.Id);
+            if (IsDiskFull(error))
+            {
+                ReportProblem($"“{song.Title}” couldn't be downloaded: the drive is full.");
+            }
         }
         finally
         {
@@ -322,14 +547,17 @@ public sealed class Downloads : IDisposable
     /// <summary>Drops a lossless download that did not happen, here and in the store.</summary>
     private void Forget(string id)
     {
+        bool pruned;
         lock (_lock)
         {
             _states.Remove(id);
             _songs.RemoveAll(s => s.Id == id);
             _losslessFiles.Remove(id);
+            pruned = PruneGroups();
         }
 
         SaveLosslessIndex();
+        if (pruned) SaveGroups();
         _store.RemoveDownloads([id]);
         RaiseChanged();
     }
@@ -343,6 +571,7 @@ public sealed class Downloads : IDisposable
     public void Remove(IEnumerable<Song> songs)
     {
         var ids = songs.Select(s => s.Id).ToHashSet();
+        bool pruned;
         lock (_lock)
         {
             foreach (var id in ids)
@@ -361,10 +590,12 @@ public sealed class Downloads : IDisposable
                 }
             }
             SaveLosslessIndex();
+            pruned = PruneGroups();
             _store.RemoveDownloads([.. ids]);
             Pump();
         }
 
+        if (pruned) SaveGroups();
         RaiseChanged();
     }
 
@@ -435,6 +666,16 @@ public sealed class Downloads : IDisposable
                 catch (Exception error)
                 {
                     if (cancellation.IsCancellationRequested) return;
+                    if (IsDiskFull(error))
+                    {
+                        // Filling the drive will not fix itself by waiting: drop the download
+                        // and say so, instead of retrying it forever.
+                        Forget(id);
+                        _store.Discard(id);
+                        ReportProblem($"“{song.Title}” couldn't be downloaded: the drive is full.");
+                        return;
+                    }
+
                     if (!refreshedUrl && error is RefusedException)
                     {
                         // googlevideo refused the URL: one fresh one, at once.
@@ -475,6 +716,33 @@ public sealed class Downloads : IDisposable
 
     /// <summary>googlevideo said no to the URL itself.</summary>
     private sealed class RefusedException(HttpStatusCode status) : IOException($"googlevideo refused the download ({(int)status})");
+
+    /// <summary>A write failed because the drive has no room left.</summary>
+    private static bool IsDiskFull(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            // ERROR_HANDLE_DISK_FULL (39) and ERROR_DISK_FULL (112).
+            if ((current.HResult & 0xFFFF) is 0x27 or 0x70)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void ReportProblem(string message)
+    {
+        try
+        {
+            Problem?.Invoke(message);
+        }
+        catch (Exception)
+        {
+            // A listener that throws must not stop the rest of the queue.
+        }
+    }
 
     /// <summary>Fetch the song's missing bytes a chunk at a time and write each to its file.</summary>
     private async Task FillAsync(string id, ResolvedStream stream, CancellationToken cancellation)
