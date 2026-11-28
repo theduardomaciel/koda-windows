@@ -188,18 +188,9 @@ public sealed partial class SongsPage : Page
         }
         Add(App.Downloads.Songs);
 
-        if (App.Settings.SongSort != SongSort.Recent)
-        {
-            return Sorted(songs);
-        }
-
-        // Recent first, then the rest by title: unplayed library songs still have a calm order.
-        var played = App.Library.Recent
-            .Select((song, index) => (song.Id, index))
-            .ToDictionary(x => x.Id, x => x.index, StringComparer.Ordinal);
-        return [.. songs
-            .OrderBy(song => played.TryGetValue(song.Id, out var index) ? index : int.MaxValue)
-            .ThenBy(song => song.Title, StringComparer.CurrentCultureIgnoreCase)];
+        // The account returns Library → Songs newest-saved first, which is YouTube Music's
+        // "Saved recently"; every local-only song follows it in the order it was added here.
+        return Sorted(songs);
     }
 
     private void Render()
@@ -270,6 +261,7 @@ public sealed partial class SongsPage : Page
         return App.Settings.SongSort switch
         {
             SongSort.Title => [.. list.OrderBy(s => s.Title, StringComparer.CurrentCultureIgnoreCase)],
+            SongSort.TitleDescending => [.. list.OrderByDescending(s => s.Title, StringComparer.CurrentCultureIgnoreCase)],
             SongSort.Artist => [.. list.OrderBy(s => s.ArtistLine, StringComparer.CurrentCultureIgnoreCase)],
             // Most played first; OrderByDescending is stable, so ties keep their source order.
             SongSort.MostPlayed => [.. list.OrderByDescending(App.Library.PlaysOf)],
@@ -277,13 +269,23 @@ public sealed partial class SongsPage : Page
         };
     }
 
-    private static string SortTitle(SongSort sort) => sort switch
-    {
-        SongSort.Title => "Title",
-        SongSort.Artist => "Artist",
-        SongSort.MostPlayed => "Most played",
-        _ => "Recent",
-    };
+    private string SortTitle(SongSort sort) => _source == "songs"
+        ? sort switch
+        {
+            SongSort.Recent => "Saved recently",
+            SongSort.Title => "From A-Z",
+            SongSort.TitleDescending => "From Z-A",
+            SongSort.Artist => "Artist",
+            _ => "Most played",
+        }
+        : sort switch
+        {
+            SongSort.Recent => "Recent",
+            SongSort.Title => "Title",
+            SongSort.TitleDescending => "Title Z-A",
+            SongSort.Artist => "Artist",
+            _ => "Most played",
+        };
 
     private void OnSongClick(object sender, ItemClickEventArgs e)
     {

@@ -28,11 +28,12 @@ public enum LibrarySort
     Artist,
 }
 
-/// <summary>How Liked Songs is ordered.</summary>
+/// <summary>How Liked Songs and the Songs page are ordered.</summary>
 public enum SongSort
 {
     Recent,
     Title,
+    TitleDescending,
     Artist,
     MostPlayed,
 }
