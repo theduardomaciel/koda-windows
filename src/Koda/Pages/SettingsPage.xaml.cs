@@ -1343,7 +1343,7 @@ public sealed partial class SettingsPage : Page
         var limit = (long)App.Settings.CacheLimit;
         CacheSizeText.Text = $"{Size(App.AudioStore.CacheBytes)} of {Size(limit)} used.";
         FreeSpaceText.Text = DownloadSpace.Info() is { } drive
-            ? $"{Size(drive.Free)} free of {Size(drive.Total)} on {drive.Name}. Downloads and the listening cache share this drive."
+            ? $"{Size(drive.Free)} free of {Size(drive.Total)} ({drive.Name}). Downloads and the listening cache share this drive."
             : "The free space on this PC could not be read.";
         ApplySettingsSearch();
     }

@@ -87,8 +87,9 @@ public sealed partial class DownloadedCollectionPage : Page
         DownloadButton.GroupArtwork = group.Artwork;
         DownloadButton.Songs = group.Songs;
 
+        var present = _songs.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var rows = group.Songs.Select((song, index) => (song, index))
-            .Where(pair => App.Downloads.StateOf(pair.song).Phase != Downloads.Phase.None)
+            .Where(pair => present.Contains(pair.song.Id))
             .Select(pair => new TrackRow(pair.index + 1, pair.song))
             .ToArray();
         Tracks.ItemsSource = rows;
