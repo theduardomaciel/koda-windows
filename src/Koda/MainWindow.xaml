@@ -294,7 +294,6 @@
                                     Tag="videos-section"
                                     SelectsOnInvoked="False"
                                     IsExpanded="True"
-                                    Margin="0,8,0,0"
                                     AutomationProperties.Name="Videos"
                                     ToolTipService.ToolTip="Videos">
                                     <muxc:NavigationViewItem.Icon>
@@ -348,7 +347,6 @@
                                     Tag="library-section"
                                     SelectsOnInvoked="False"
                                     IsExpanded="True"
-                                    Margin="0,8,0,0"
                                     AutomationProperties.Name="Library"
                                     ToolTipService.ToolTip="Library">
                                     <muxc:NavigationViewItem.Icon>
@@ -412,11 +410,12 @@
                                     Tag="playlists-section"
                                     SelectsOnInvoked="False"
                                     IsExpanded="True"
-                                    Margin="0,8,0,0"
                                     AutomationProperties.Name="Playlists"
                                     ToolTipService.ToolTip="Playlists">
                                     <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE8FD;" />
+                                        <!-- MusicNote: the section is the listener's songs,
+                                             not a generic bulleted list. -->
+                                        <FontIcon Glyph="&#xEC4F;" />
                                     </muxc:NavigationViewItem.Icon>
                                     <muxc:NavigationViewItem.Content>
                                         <Grid VerticalAlignment="Center">

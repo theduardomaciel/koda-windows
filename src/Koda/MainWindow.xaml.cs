@@ -926,7 +926,7 @@ public sealed partial class MainWindow : Window
         {
             Content = SidebarLabel(playlist.Name),
             Tag = $"playlist:{playlist.Id}",
-            Icon = new FontIcon { Glyph = "\uE8FD" },
+            Icon = new FontIcon { Glyph = "\uEC4F" },
         };
         item.Loaded += OnSidebarChildLoaded;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, playlist.Name);
