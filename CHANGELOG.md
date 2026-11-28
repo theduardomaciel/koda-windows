@@ -4,6 +4,12 @@ What changed in each release of Koda for Windows, newest first.
 
 ## Unreleased
 
+- **Covers that stay.** Cover art is kept on disk, up to about 200 MB, and drawn from there
+  when the network is slow or absent. Downloaded albums and playlists keep their covers when
+  the cache is cleared, and Settings → Storage shows how much the covers take.
+- **Playlist covers repair themselves.** A saved playlist whose cover came from an expired
+  YouTube Studio link takes the fresh one from its page and from account sync, instead of
+  staying blank in the Playlists grid.
 - **Downloads knows what it holds.** Albums and playlists downloaded whole appear as cards
   above the loose songs, each saying whether it is here whole or how much is left. A card
   opens that collection's own view, which works without a connection; Download on a partly
