@@ -19,7 +19,6 @@ namespace Koda.Pages;
 public sealed partial class DownloadedCollectionPage : Page
 {
     private string _id = "";
-    private DownloadGroup? _group;
     private Song[] _songs = [];
 
     public DownloadedCollectionPage()
@@ -45,7 +44,7 @@ public sealed partial class DownloadedCollectionPage : Page
 
     private void Render()
     {
-        var group = _group = App.Downloads.Group(_id);
+        var group = App.Downloads.Group(_id);
         if (group is null)
         {
             // Its last song left: the card is gone, so this page has nowhere to return to.

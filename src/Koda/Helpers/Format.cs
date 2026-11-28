@@ -59,7 +59,9 @@ public static class Format
 
     /// <summary>"1.2 GB", "340 MB", "0 MB": the size of what is kept on disk.</summary>
     public static string Bytes(long bytes) =>
-        bytes >= 1_000_000_000 ? $"{bytes / 1_000_000_000.0:F1} GB" : $"{bytes / 1_000_000} MB";
+        bytes >= 1_000_000_000_000 ? $"{bytes / 1_000_000_000_000.0:F1} TB"
+        : bytes >= 1_000_000_000 ? $"{bytes / 1_000_000_000.0:F1} GB"
+        : $"{bytes / 1_000_000} MB";
 
     /// <summary>"Today", "Yesterday", "Saturday 18 October", "18 October 2025".</summary>
     public static string Day(DateTimeOffset date)
