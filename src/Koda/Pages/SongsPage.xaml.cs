@@ -153,8 +153,7 @@ public sealed partial class SongsPage : Page
             return "";
         }
 
-        var coming = all.Count(s => App.Downloads.StateOf(s).Phase
-            is Downloads.Phase.Waiting or Downloads.Phase.Downloading);
+        var coming = App.Downloads.CountsOf(all).OnTheWay;
         var groups = App.Downloads.Groups;
         var parts = new List<string> { Format.SongList(all), Format.Bytes(App.Downloads.Bytes) };
         if (groups.Length > 0)
@@ -216,7 +215,7 @@ public sealed partial class SongsPage : Page
 
         var cards = App.Downloads.Groups.Select(DownloadCard).ToArray();
         var signature = string.Join("|", cards.Select(c =>
-            $"{c.Group.Id}:{c.Status}:{(int)Math.Round(c.Progress * 100)}"));
+            $"{c.Group.Id}:{c.Title}:{c.Subtitle}:{c.Artwork?.Url}:{c.Status}:{(int)Math.Round(c.Progress * 100)}"));
         if (signature != _downloadCards)
         {
             _downloadCards = signature;
@@ -232,9 +231,7 @@ public sealed partial class SongsPage : Page
     private static DownloadCardItem DownloadCard(DownloadGroup group)
     {
         var total = group.Songs.Length;
-        var downloaded = group.Songs.Count(s => App.Downloads.StateOf(s).Phase == Downloads.Phase.Downloaded);
-        var onTheWay = group.Songs.Count(s => App.Downloads.StateOf(s).Phase
-            is Downloads.Phase.Waiting or Downloads.Phase.Downloading);
+        var (downloaded, onTheWay) = App.Downloads.CountsOf(group.Songs);
         var state = App.Downloads.StateOf(group.Songs);
         var complete = total > 0 && downloaded == total;
         var progress = complete ? 1

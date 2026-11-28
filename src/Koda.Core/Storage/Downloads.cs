@@ -245,6 +245,31 @@ public sealed class Downloads : IDisposable
         return onTheWay ? new State(Phase.Downloading, here / songs.Count) : State.None;
     }
 
+    /// <summary>How many of these songs are here whole, and how many are still on their way.</summary>
+    public (int Downloaded, int OnTheWay) CountsOf(IReadOnlyCollection<Song> songs)
+    {
+        var downloaded = 0;
+        var onTheWay = 0;
+        lock (_lock)
+        {
+            foreach (var song in songs)
+            {
+                switch (_states.GetValueOrDefault(song.Id, State.None).Phase)
+                {
+                    case Phase.Downloaded:
+                        downloaded++;
+                        break;
+                    case Phase.Waiting:
+                    case Phase.Downloading:
+                        onTheWay++;
+                        break;
+                }
+            }
+        }
+
+        return (downloaded, onTheWay);
+    }
+
     // MARK: Changing
 
     public void Download(IEnumerable<Song> songs, DownloadGroup? group = null)

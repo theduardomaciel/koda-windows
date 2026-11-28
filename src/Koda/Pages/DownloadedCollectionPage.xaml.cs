@@ -59,16 +59,18 @@ public sealed partial class DownloadedCollectionPage : Page
         HeroSubtitle.Visibility = string.IsNullOrWhiteSpace(group.Subtitle) ? Visibility.Collapsed : Visibility.Visible;
         Art.SetSource(HeroArt, group.Artwork);
 
-        var downloaded = group.Songs.Count(s => App.Downloads.StateOf(s).Phase == Downloads.Phase.Downloaded);
-        var onTheWay = group.Songs.Count(s => App.Downloads.StateOf(s).Phase
-            is Downloads.Phase.Waiting or Downloads.Phase.Downloading);
+        var (downloaded, onTheWay) = App.Downloads.CountsOf(group.Songs);
         var parts = new List<string>
         {
-            $"{downloaded} of {Format.Songs(group.Songs.Length)} downloaded",
+            $"{downloaded} of {group.Songs.Length} downloaded",
         };
         if (_songs.Length > 0)
         {
-            parts.Add(Format.Bytes(App.Downloads.BytesOf(_songs)));
+            var bytes = App.Downloads.BytesOf(_songs);
+            if (bytes > 0)
+            {
+                parts.Add(Format.Bytes(bytes));
+            }
         }
 
         if (onTheWay > 0)

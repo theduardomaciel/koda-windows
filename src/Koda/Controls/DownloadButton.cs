@@ -83,7 +83,7 @@ public sealed class DownloadButton : Button
     private void Render()
     {
         var state = App.Downloads.StateOf(_songs);
-        var downloaded = _songs.Count(s => App.Downloads.StateOf(s).Phase == Downloads.Phase.Downloaded);
+        var (downloaded, _) = App.Downloads.CountsOf(_songs);
         var partial = downloaded > 0 && downloaded < _songs.Count;
         IsEnabled = _songs.Count > 0;
         string text;
