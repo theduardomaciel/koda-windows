@@ -65,6 +65,9 @@ public sealed partial class MainWindow : Window
     private string _playlistSignature = "";
     private bool _hasUpNext;
     private readonly List<NavigationViewItem> _playlistItems = [];
+    /// <summary>Set while the saved section states are applied, so restoring them is not
+    /// written straight back as a listener choice.</summary>
+    private bool _restoringSidebarSections;
     private string _videoPlaylistSignature = "";
     private readonly List<NavigationViewItem> _videoPlaylistItems = [];
     private DispatcherQueueTimer? _volumeSaveTimer;
@@ -98,6 +101,15 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The sidebar collapsed to icons, as MainWindow.xaml sets it.</summary>
     private const double CompactPaneWidth = 52;
+
+    /// <summary>The playlists listed in the pane under All Playlists. A large library keeps
+    /// the rest one click away in the grid instead of realizing hundreds of rows.</summary>
+    private const int SidebarPlaylistLimit = 50;
+
+    /// <summary>How far a child row sits inside its section. NavigationView's hierarchy
+    /// indents a level by 32, which reads too deep in this pane; the icon and text move in
+    /// together while the row's hover and selection fill keep spanning the pane.</summary>
+    private const double SidebarChildIndent = 20;
 
     /// <summary>The width the page keeps beside an inline lyrics drawer; below it the
     /// drawer floats above the page instead of squeezing it.</summary>
@@ -139,6 +151,8 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         _current = this;
+        RestoreSidebarSections();
+        AttachSidebarChildIndent();
 
         Title = "Koda";
         SystemBackdrop = new MicaBackdrop();
@@ -270,6 +284,9 @@ public sealed partial class MainWindow : Window
         // the page again. Without this a page laid out at the old width stays cropped.
         Nav.PaneOpened += (_, _) =>
         {
+            // The compact pane folds its sections to icons. Opening it wide again puts
+            // back the fold state the listener left the wide sidebar in.
+            RestoreSidebarSections();
             RelayoutContent();
             ApplySidePanelLayout();
         };
@@ -557,9 +574,6 @@ public sealed partial class MainWindow : Window
             case "video-history":
                 NavigateRoot(typeof(VideoListPage), new VideoListRequest(VideoListKind.History), tag);
                 break;
-            case "new-playlist":
-                _ = Dialogs.CreatePlaylistAsync([]);
-                break;
             case not null when tag.StartsWith("video-playlist:", StringComparison.Ordinal)
                 && Guid.TryParse(tag["video-playlist:".Length..], out var videoPlaylist):
                 NavigateRoot(typeof(VideoListPage), new VideoListRequest(VideoListKind.Playlist, Playlist: videoPlaylist), tag);
@@ -757,12 +771,64 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var item = Nav.MenuItems.Concat(Nav.FooterMenuItems)
-            .OfType<NavigationViewItem>()
-            .FirstOrDefault(i => i.Tag as string == tag);
-        if (item is not null)
+        var item = SidebarItems().FirstOrDefault(i => i.Tag as string == tag);
+        if (item is null)
         {
-            Nav.SelectedItem = item;
+            return;
+        }
+
+        // A page opened from search, a link or a song menu should show where it lives.
+        // A section the listener collapsed while staying on its page is left alone.
+        if (!ReferenceEquals(Nav.SelectedItem, item))
+        {
+            ExpandSectionOf(item);
+        }
+
+        Nav.SelectedItem = item;
+    }
+
+    /// <summary>Every item in the pane, including the sections' children. The hierarchy is
+    /// one level deep today, but the walk stays general so a nested item can never silently
+    /// fall out of selection or tag matching.</summary>
+    private IEnumerable<NavigationViewItem> SidebarItems()
+    {
+        foreach (var item in WithDescendants(Nav.MenuItems))
+        {
+            yield return item;
+        }
+
+        foreach (var item in WithDescendants(Nav.FooterMenuItems))
+        {
+            yield return item;
+        }
+    }
+
+    private static IEnumerable<NavigationViewItem> WithDescendants(IEnumerable<object> items)
+    {
+        foreach (var entry in items)
+        {
+            if (entry is not NavigationViewItem item)
+            {
+                continue;
+            }
+
+            yield return item;
+            foreach (var child in WithDescendants(item.MenuItems))
+            {
+                yield return child;
+            }
+        }
+    }
+
+    private void ExpandSectionOf(NavigationViewItem item)
+    {
+        foreach (var section in new[] { VideosSection, LibrarySection, PlaylistsSection })
+        {
+            if (section.MenuItems.Contains(item))
+            {
+                section.IsExpanded = true;
+                return;
+            }
         }
     }
 
@@ -793,15 +859,16 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>The listener's playlists in the pane, under New Playlist. A large library shows
-    /// the first ten and an All playlists shortcut to the full grid.</summary>
+    /// <summary>The listener's playlists in the pane, under All Playlists. The first fifty are
+    /// listed; All Playlists opens the full grid for the rest.</summary>
     private void RebuildPlaylists()
     {
-        const int limit = 10;
         var local = App.Library.UserPlaylists;
         var online = App.Library.Playlists;
-        var signature = string.Join("|", local.Select(p => $"l:{p.Id}:{p.Name}:{p.Songs.Length}:{p.Modified.UtcTicks}"))
-            + "||" + string.Join("|", online.Select(p => $"o:{p.Id}:{p.Title}:{p.Subtitle}:{p.Artwork?.Url}"))
+        // The rows show names only: song counts and modified times would rebuild the pane
+        // every time a song was liked or a playlist was played.
+        var signature = string.Join("|", local.Select(p => $"l:{p.Id}:{p.Name}"))
+            + "||" + string.Join("|", online.Select(p => $"o:{p.Id}:{p.Title}:{p.Subtitle}"))
             + $"||{App.Account.IsSignedIn}:{App.Account.IsExpired}:{App.Account.Info?.Name}";
         if (signature == _playlistSignature)
         {
@@ -811,44 +878,30 @@ public sealed partial class MainWindow : Window
         _playlistSignature = signature;
         foreach (var old in _playlistItems)
         {
-            Nav.MenuItems.Remove(old);
+            PlaylistsSection.MenuItems.Remove(old);
         }
 
         _playlistItems.Clear();
-        var at = Nav.MenuItems.IndexOf(NewPlaylistItem);
-        at = at < 0 ? Nav.MenuItems.Count : at + 1;
+        var at = PlaylistsSection.MenuItems.IndexOf(AllPlaylistsItem);
+        at = at < 0 ? PlaylistsSection.MenuItems.Count : at + 1;
 
         var shown = 0;
         foreach (var playlist in local)
         {
-            if (shown >= limit) break;
+            if (shown >= SidebarPlaylistLimit) break;
             var item = BuildPlaylistItem(playlist);
-            Nav.MenuItems.Insert(at++, item);
+            PlaylistsSection.MenuItems.Insert(at++, item);
             _playlistItems.Add(item);
             shown++;
         }
 
         foreach (var playlist in online)
         {
-            if (shown >= limit) break;
+            if (shown >= SidebarPlaylistLimit) break;
             var item = BuildOnlinePlaylistItem(playlist);
-            Nav.MenuItems.Insert(at++, item);
+            PlaylistsSection.MenuItems.Insert(at++, item);
             _playlistItems.Add(item);
             shown++;
-        }
-
-        if (local.Length + online.Length > limit)
-        {
-            var all = new NavigationViewItem
-            {
-                Content = "All playlists",
-                Tag = "playlists",
-                SelectsOnInvoked = false,
-                Icon = new FontIcon { Glyph = "\uE8FD" },
-            };
-            ToolTipService.SetToolTip(all, "Every playlist");
-            Nav.MenuItems.Insert(at, all);
-            _playlistItems.Add(all);
         }
 
         // A new playlist from a song menu, or a rename: the pane follows the selection.
@@ -860,14 +913,23 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>The + on the Playlists header. The Button takes the pointer input before the
+    /// section sees it, so this creates a playlist without folding the section.</summary>
+    private void OnNewPlaylistClick(object sender, RoutedEventArgs e)
+    {
+        _ = Dialogs.CreatePlaylistAsync([]);
+    }
+
     private NavigationViewItem BuildPlaylistItem(Koda.Core.UserPlaylist playlist)
     {
         var item = new NavigationViewItem
         {
-            Content = playlist.Name,
+            Content = SidebarLabel(playlist.Name),
             Tag = $"playlist:{playlist.Id}",
             Icon = new FontIcon { Glyph = "\uE8FD" },
         };
+        item.Loaded += OnSidebarChildLoaded;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, playlist.Name);
         ToolTipService.SetToolTip(item, playlist.Name);
 
         var menu = new MenuFlyout();
@@ -894,16 +956,27 @@ public sealed partial class MainWindow : Window
     {
         var item = new NavigationViewItem
         {
-            Content = playlist.Title,
+            Content = SidebarLabel(playlist.Title),
             Tag = $"yt-playlist:{playlist.Id}",
             Icon = new FontIcon { Glyph = "\uE753" },
         };
+        item.Loaded += OnSidebarChildLoaded;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, playlist.Title);
         ToolTipService.SetToolTip(item, string.IsNullOrWhiteSpace(playlist.Subtitle)
             ? playlist.Title
             : $"{playlist.Title} · {playlist.Subtitle}");
         item.ContextFlyout = PlaylistMenu.MenuFor(playlist);
         return item;
     }
+
+    /// <summary>A playlist's name, trimmed instead of clipped at the pane's edge. The row
+    /// keeps its tooltip and automation name for the full text.</summary>
+    private static TextBlock SidebarLabel(string text) => new()
+    {
+        Text = text,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        TextWrapping = TextWrapping.NoWrap,
+    };
 
     /// <summary>Open a playlist just made, with the pane already rebuilt so its item is selected.</summary>
     public void OpenPlaylist(string id)
@@ -2420,7 +2493,7 @@ public sealed partial class MainWindow : Window
         var signedIn = App.Account.IsSignedIn;
         var visible = on ? Visibility.Visible : Visibility.Collapsed;
         var account = on && signedIn ? Visibility.Visible : Visibility.Collapsed;
-        VideosHeader.Visibility = VideoHomeItem.Visibility = VideoExploreItem.Visibility = VideoHistoryItem.Visibility = visible;
+        VideosSection.Visibility = VideoHomeItem.Visibility = VideoExploreItem.Visibility = VideoHistoryItem.Visibility = visible;
         VideoLaterItem.Visibility = VideoLikedItem.Visibility = account;
 
         // Signed out, channels followed on this PC make Subscriptions and Channels.
@@ -2677,6 +2750,103 @@ public sealed partial class MainWindow : Window
                 };
                 settle.Start();
             }
+        }
+    }
+
+    /// <summary>The section fold states the listener left, applied before the pane first
+    /// lays out.</summary>
+    private void RestoreSidebarSections()
+    {
+        _restoringSidebarSections = true;
+        VideosSection.IsExpanded = App.Settings.VideosSectionExpanded;
+        LibrarySection.IsExpanded = App.Settings.LibrarySectionExpanded;
+        PlaylistsSection.IsExpanded = App.Settings.PlaylistsSectionExpanded;
+        _restoringSidebarSections = false;
+    }
+
+    /// <summary>NavigationView's hierarchy indents children by a fixed 32 px. The pane's rows
+    /// are narrow enough that 32 reads as a gap; each child's content grid is pulled to
+    /// <see cref="SidebarChildIndent"/> once its presenter exists.</summary>
+    private void AttachSidebarChildIndent()
+    {
+        foreach (var section in new[] { VideosSection, LibrarySection, PlaylistsSection })
+        {
+            foreach (var child in section.MenuItems.OfType<NavigationViewItem>())
+            {
+                child.Loaded += OnSidebarChildLoaded;
+            }
+        }
+    }
+
+    private void OnSidebarChildLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not NavigationViewItem item)
+        {
+            return;
+        }
+
+        if (FindSidebarContentGrid(item) is { } content
+            && content.Margin.Left > SidebarChildIndent)
+        {
+            content.Margin = new Thickness(
+                SidebarChildIndent,
+                content.Margin.Top,
+                content.Margin.Right,
+                content.Margin.Bottom);
+        }
+    }
+
+    private static Grid? FindSidebarContentGrid(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Grid { Name: "ContentGrid" } grid)
+            {
+                return grid;
+            }
+
+            if (FindSidebarContentGrid(child) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private void OnSidebarSectionExpanding(NavigationView sender, NavigationViewItemExpandingEventArgs args)
+    {
+        // A compact pane folds every section down to its icon; opening one of those
+        // flyouts must not overwrite the fold state the wide pane will come back to.
+        if (!_restoringSidebarSections && Nav.IsPaneVisible && Nav.IsPaneOpen)
+        {
+            RememberSection(args.ExpandingItemContainer, true);
+        }
+    }
+
+    private void OnSidebarSectionCollapsed(NavigationView sender, NavigationViewItemCollapsedEventArgs args)
+    {
+        if (!_restoringSidebarSections && Nav.IsPaneVisible && Nav.IsPaneOpen)
+        {
+            RememberSection(args.CollapsedItemContainer, false);
+        }
+    }
+
+    /// <summary>A section was folded or unfolded. The choice is kept for the next launch.</summary>
+    private void RememberSection(NavigationViewItemBase container, bool expanded)
+    {
+        if (container == VideosSection)
+        {
+            App.Settings.Update(s => s.VideosSectionExpanded = expanded);
+        }
+        else if (container == LibrarySection)
+        {
+            App.Settings.Update(s => s.LibrarySectionExpanded = expanded);
+        }
+        else if (container == PlaylistsSection)
+        {
+            App.Settings.Update(s => s.PlaylistsSectionExpanded = expanded);
         }
     }
 

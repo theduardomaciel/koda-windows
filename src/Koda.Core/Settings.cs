@@ -330,6 +330,16 @@ public sealed class Settings
     /// the sidebar the listener had. Off by default: the sidebar stays as it was.</summary>
     public bool CollapsesSidebarOnNowPlaying { get; set; }
 
+    /// <summary>The sidebar's Videos section open. The section reaches the pane only when
+    /// <see cref="ShowsVideos"/> is on; its collapsed state is kept meanwhile.</summary>
+    public bool VideosSectionExpanded { get; set; } = true;
+
+    /// <summary>The sidebar's Library section open, showing its rows rather than one header.</summary>
+    public bool LibrarySectionExpanded { get; set; } = true;
+
+    /// <summary>The sidebar's Playlists section open, showing the playlist list.</summary>
+    public bool PlaylistsSectionExpanded { get; set; } = true;
+
     /// <summary>Sponsor reads, self-promotion and subscribe reminders in videos are skipped,
     /// as SponsorBlock's community marked them. On by default.</summary>
     public bool SkipsSponsors { get; set; } = true;

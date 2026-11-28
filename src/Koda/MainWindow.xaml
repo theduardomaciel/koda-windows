@@ -249,7 +249,28 @@
                             IsBackButtonVisible="Collapsed"
                             IsSettingsVisible="True"
                             IsTitleBarAutoPaddingEnabled="False"
+                            Expanding="OnSidebarSectionExpanding"
+                            Collapsed="OnSidebarSectionCollapsed"
                             ItemInvoked="OnNavItemInvoked">
+                            <muxc:NavigationView.Resources>
+                                <!-- A taller selection bar than Fluent's 16, like a music app's
+                                     sidebar, without changing the rows' own text metrics. -->
+                                <x:Double x:Key="NavigationViewSelectionIndicatorHeight">20</x:Double>
+
+                                <!-- The small + on the Playlists header. -->
+                                <Style x:Key="SidebarActionButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                                    <Setter Property="Width" Value="28" />
+                                    <Setter Property="Height" Value="28" />
+                                    <Setter Property="MinWidth" Value="0" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="BorderThickness" Value="0" />
+                                    <Setter Property="CornerRadius" Value="4" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Style>
+                            </muxc:NavigationView.Resources>
                             <muxc:NavigationView.MenuItems>
                                 <muxc:NavigationViewItem Content="Home" Tag="home" ToolTipService.ToolTip="Home">
                                     <muxc:NavigationViewItem.Icon>
@@ -267,100 +288,166 @@
                                     </muxc:NavigationViewItem.Icon>
                                 </muxc:NavigationViewItem>
 
-                                <muxc:NavigationViewItemHeader x:Name="VideosHeader" Content="Videos" />
-                                <muxc:NavigationViewItem x:Name="VideoHomeItem" Content="Videos" Tag="video-home" ToolTipService.ToolTip="Videos for you">
+                                <!-- Videos: a collapsible section like the music ones below. -->
+                                <muxc:NavigationViewItem
+                                    x:Name="VideosSection"
+                                    Tag="videos-section"
+                                    SelectsOnInvoked="False"
+                                    IsExpanded="True"
+                                    Margin="0,8,0,0"
+                                    AutomationProperties.Name="Videos"
+                                    ToolTipService.ToolTip="Videos">
                                     <muxc:NavigationViewItem.Icon>
                                         <FontIcon Glyph="&#xE714;" />
                                     </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem x:Name="VideoSubscriptionsItem" Content="Subscriptions" Tag="video-subscriptions" ToolTipService.ToolTip="The latest from your channels">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE8F2;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem x:Name="VideoExploreItem" Content="Explore" Tag="video-explore" ToolTipService.ToolTip="Music, news, sports and learning">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE7C3;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem x:Name="VideoChannelsItem" Content="Channels" Tag="video-channels" ToolTipService.ToolTip="Channels you subscribe to">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE716;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem x:Name="VideoLaterItem" Content="Watch Later" Tag="video-later" ToolTipService.ToolTip="Watch Later">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE728;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem x:Name="VideoLikedItem" Content="Liked Videos" Tag="video-liked" ToolTipService.ToolTip="Liked Videos">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE8E1;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem x:Name="VideoHistoryItem" Content="Watch History" Tag="video-history" ToolTipService.ToolTip="Videos you've watched">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE81C;" />
-                                    </muxc:NavigationViewItem.Icon>
+                                    <muxc:NavigationViewItem.Content>
+                                        <TextBlock Text="Videos" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    </muxc:NavigationViewItem.Content>
+                                    <muxc:NavigationViewItem.MenuItems>
+                                        <muxc:NavigationViewItem x:Name="VideoHomeItem" Content="For You" Tag="video-home" ToolTipService.ToolTip="Videos for you">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE714;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem x:Name="VideoSubscriptionsItem" Content="Subscriptions" Tag="video-subscriptions" ToolTipService.ToolTip="The latest from your channels">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE8F2;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem x:Name="VideoExploreItem" Content="Explore" Tag="video-explore" ToolTipService.ToolTip="Music, news, sports and learning">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE7C3;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem x:Name="VideoChannelsItem" Content="Channels" Tag="video-channels" ToolTipService.ToolTip="Channels you subscribe to">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE716;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem x:Name="VideoLaterItem" Content="Watch Later" Tag="video-later" ToolTipService.ToolTip="Watch Later">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE728;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem x:Name="VideoLikedItem" Content="Liked Videos" Tag="video-liked" ToolTipService.ToolTip="Liked Videos">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE8E1;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem x:Name="VideoHistoryItem" Content="Watch History" Tag="video-history" ToolTipService.ToolTip="Videos you've watched">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE81C;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                    </muxc:NavigationViewItem.MenuItems>
                                 </muxc:NavigationViewItem>
 
-                                <muxc:NavigationViewItemHeader Content="Library" />
-                                <muxc:NavigationViewItem Content="Recently Played" Tag="recent" ToolTipService.ToolTip="Recently Played">
+                                <!-- Library: the Apple Music order, then the rest of Koda's library. -->
+                                <muxc:NavigationViewItem
+                                    x:Name="LibrarySection"
+                                    Tag="library-section"
+                                    SelectsOnInvoked="False"
+                                    IsExpanded="True"
+                                    Margin="0,8,0,0"
+                                    AutomationProperties.Name="Library"
+                                    ToolTipService.ToolTip="Library">
                                     <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE823;" />
+                                        <FontIcon Glyph="&#xE8F1;" />
                                     </muxc:NavigationViewItem.Icon>
+                                    <muxc:NavigationViewItem.Content>
+                                        <TextBlock Text="Library" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    </muxc:NavigationViewItem.Content>
+                                    <muxc:NavigationViewItem.MenuItems>
+                                        <muxc:NavigationViewItem Content="Recently Played" Tag="recent" ToolTipService.ToolTip="Recently Played">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE823;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem Content="Artists" Tag="artists" ToolTipService.ToolTip="Followed artists">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE77B;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem Content="Albums" Tag="albums" ToolTipService.ToolTip="Saved albums">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE93C;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem x:Name="LikedItem" Content="Liked Songs" Tag="liked" ToolTipService.ToolTip="Liked Songs">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xEB52;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem Content="History" Tag="history" ToolTipService.ToolTip="Every play, by the day">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE81C;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem x:Name="DownloadsItem" Content="Downloads" Tag="downloads" ToolTipService.ToolTip="Downloads">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE896;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem Content="Ready Offline" Tag="offline" ToolTipService.ToolTip="Songs kept on this PC">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE709;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem Content="Listening Stats" Tag="stats" ToolTipService.ToolTip="Listening Stats">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE9D9;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                        <muxc:NavigationViewItem Content="Last.fm" Tag="lastfm" ToolTipService.ToolTip="Scrobble what you play to Last.fm">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xEC05;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                    </muxc:NavigationViewItem.MenuItems>
                                 </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem Content="History" Tag="history" ToolTipService.ToolTip="Every play, by the day">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE81C;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem x:Name="LikedItem" Content="Liked Songs" Tag="liked" ToolTipService.ToolTip="Liked Songs">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xEB52;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem Content="Albums" Tag="albums" ToolTipService.ToolTip="Saved albums">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE93C;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem Content="Playlists" Tag="playlists" ToolTipService.ToolTip="Saved playlists">
+
+                                <!-- Playlists: the full list, with All Playlists kept at the top. -->
+                                <muxc:NavigationViewItem
+                                    x:Name="PlaylistsSection"
+                                    Tag="playlists-section"
+                                    SelectsOnInvoked="False"
+                                    IsExpanded="True"
+                                    Margin="0,8,0,0"
+                                    AutomationProperties.Name="Playlists"
+                                    ToolTipService.ToolTip="Playlists">
                                     <muxc:NavigationViewItem.Icon>
                                         <FontIcon Glyph="&#xE8FD;" />
                                     </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem Content="Artists" Tag="artists" ToolTipService.ToolTip="Followed artists">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE77B;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem x:Name="DownloadsItem" Content="Downloads" Tag="downloads" ToolTipService.ToolTip="Downloads">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE896;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem Content="Ready Offline" Tag="offline" ToolTipService.ToolTip="Songs kept on this PC">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE709;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem Content="Listening Stats" Tag="stats" ToolTipService.ToolTip="Listening Stats">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE9D9;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-                                <muxc:NavigationViewItem Content="Last.fm" Tag="lastfm" ToolTipService.ToolTip="Scrobble what you play to Last.fm">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xEC05;" />
-                                    </muxc:NavigationViewItem.Icon>
-                                </muxc:NavigationViewItem>
-
-                                <muxc:NavigationViewItemHeader Content="Your playlists" />
-                                <muxc:NavigationViewItem x:Name="NewPlaylistItem" Content="New Playlist" Tag="new-playlist" SelectsOnInvoked="False" ToolTipService.ToolTip="Make a new playlist">
-                                    <muxc:NavigationViewItem.Icon>
-                                        <FontIcon Glyph="&#xE710;" />
-                                    </muxc:NavigationViewItem.Icon>
+                                    <muxc:NavigationViewItem.Content>
+                                        <Grid VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                Text="Playlists"
+                                                FontWeight="SemiBold"
+                                                VerticalAlignment="Center"
+                                                TextTrimming="CharacterEllipsis"
+                                                TextWrapping="NoWrap" />
+                                            <Button
+                                                x:Name="NewPlaylistButton"
+                                                Grid.Column="1"
+                                                Style="{StaticResource SidebarActionButtonStyle}"
+                                                Click="OnNewPlaylistClick"
+                                                ToolTipService.ToolTip="New playlist"
+                                                AutomationProperties.Name="New playlist">
+                                                <FontIcon Glyph="&#xE710;" FontSize="12" />
+                                            </Button>
+                                        </Grid>
+                                    </muxc:NavigationViewItem.Content>
+                                    <muxc:NavigationViewItem.MenuItems>
+                                        <muxc:NavigationViewItem x:Name="AllPlaylistsItem" Content="All Playlists" Tag="playlists" ToolTipService.ToolTip="Every playlist">
+                                            <muxc:NavigationViewItem.Icon>
+                                                <FontIcon Glyph="&#xE8FD;" />
+                                            </muxc:NavigationViewItem.Icon>
+                                        </muxc:NavigationViewItem>
+                                    </muxc:NavigationViewItem.MenuItems>
                                 </muxc:NavigationViewItem>
                             </muxc:NavigationView.MenuItems>
 

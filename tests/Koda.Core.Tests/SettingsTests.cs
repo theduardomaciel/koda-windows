@@ -234,6 +234,29 @@ public class SettingsTests
     }
 
     [Fact]
+    public void TheSidebarSectionsStartExpandedAndAreRemembered()
+    {
+        var defaults = new Settings();
+        Assert.True(defaults.VideosSectionExpanded);
+        Assert.True(defaults.LibrarySectionExpanded);
+        Assert.True(defaults.PlaylistsSectionExpanded);
+
+        var file = Path.Combine(Fixtures.Scratch, $"settings-sidebar-sections-{Guid.NewGuid():N}.json");
+        File.WriteAllText(file, """
+            {
+              "videosSectionExpanded": false,
+              "librarySectionExpanded": false,
+              "playlistsSectionExpanded": false
+            }
+            """);
+
+        var settings = Settings.Load(file);
+        Assert.False(settings.VideosSectionExpanded);
+        Assert.False(settings.LibrarySectionExpanded);
+        Assert.False(settings.PlaylistsSectionExpanded);
+    }
+
+    [Fact]
     public void ALyricsPresetMovesEveryLook()
     {
         var settings = new Settings();
